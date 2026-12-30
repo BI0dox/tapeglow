@@ -70,10 +70,12 @@ public struct RecordingSettings: Sendable {
     public var deinterlace: Bool
     public var bottomFieldFirst: Bool
     public var crop: CropMargins
+    public var standard: TapeStandard
 
     public init(
         codec: VideoCodec = .h264, quality: Quality = .high, aspect: PictureAspect = .standard,
-        deinterlace: Bool = false, bottomFieldFirst: Bool = false, crop: CropMargins = .none
+        deinterlace: Bool = false, bottomFieldFirst: Bool = false, crop: CropMargins = .none,
+        standard: TapeStandard = .pal
     ) {
         self.codec = codec
         self.quality = quality
@@ -81,6 +83,7 @@ public struct RecordingSettings: Sendable {
         self.deinterlace = deinterlace
         self.bottomFieldFirst = bottomFieldFirst
         self.crop = crop
+        self.standard = standard
     }
 
     public static let audioBitRate = 192_000

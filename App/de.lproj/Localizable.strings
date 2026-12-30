@@ -97,11 +97,13 @@
 "not enough memory" = "zu wenig Arbeitsspeicher";
 "Notes" = "Notizen";
 "Nothing found" = "Nichts gefunden";
+"NTSC (USA, Japan)" = "NTSC (USA, Japan)";
 "Off" = "Aus";
 "Only turn this on if you see fine horizontal stripes when things move. It changes the file, not the preview." = "Schalte die Streifen-Korrektur nur ein, wenn du bei Bewegung feine waagerechte Streifen siehst. Sie wirkt in der Datei, nicht in der Vorschau.";
 "Open Camera Settings" = "Kamera-Freigabe öffnen";
 "Open Microphone Settings" = "Mikrofon-Freigabe öffnen";
 "Original" = "Original";
+"PAL (Europe)" = "PAL (Europa)";
 "Part %lld" = "Teil %lld";
 "People" = "Personen";
 "Picture" = "Bild";
@@ -176,6 +178,7 @@
 "Title" = "Titel";
 "Title, year, person …" = "Titel, Jahr, Person …";
 "Top" = "Oben";
+"TV standard" = "Fernsehnorm";
 "uncompressed" = "unkomprimiert";
 "unknown" = "unbekannt";
 "unknown error" = "unbekannter Fehler";

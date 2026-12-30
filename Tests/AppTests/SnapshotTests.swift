@@ -48,6 +48,17 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(library.parts, [0...4_521])
     }
 
+    func testTapeStandardIsStoredAndUsedForRecording() {
+        let defaults = UserDefaults(suiteName: "test-\(UUID().uuidString)")!
+        let model = AppModel(defaults: defaults)
+        XCTAssertEqual(model.settings.standard, .pal)
+        model.formatIndex = 3
+        model.standard = .ntsc
+        XCTAssertNil(model.formatIndex)
+        XCTAssertEqual(model.settings.standard, .ntsc)
+        XCTAssertEqual(AppModel(defaults: defaults).standard, .ntsc)
+    }
+
     func testCropIsStoredAndUsedForRecording() {
         let defaults = UserDefaults(suiteName: "test-\(UUID().uuidString)")!
         let model = AppModel(defaults: defaults)

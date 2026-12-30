@@ -252,6 +252,9 @@ struct SettingsPanel: View {
                     Text("Without sound").tag(String?.none)
                     ForEach(model.audioDevices) { Text($0.name).tag(String?.some($0.id)) }
                 }
+                Picker("TV standard", selection: $model.standard) {
+                    ForEach(TapeStandard.allCases) { Text($0.label).tag($0) }
+                }
                 if model.videoID != nil, model.audioID == nil {
                     Label("Recording without sound.", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)

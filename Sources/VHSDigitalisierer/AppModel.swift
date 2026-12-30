@@ -33,6 +33,15 @@ final class AppModel: ObservableObject {
     @Published var audioID: String? { didSet { if audioID != oldValue { reconfigure() } } }
     @Published var formatIndex: Int? { didSet { if formatIndex != oldValue { reconfigure() } } }
 
+    @Published var standard: TapeStandard {
+        didSet {
+            guard standard != oldValue else { return }
+            store(standard.rawValue, "standard")
+            // A format picked by hand for the other standard would get in the way.
+            if formatIndex != nil { formatIndex = nil } else { reconfigure() }
+        }
+    }
+
     @Published var title = ""
     @Published var folder: URL { didSet { store(folder.path, "folder"); refreshFreeSpace() } }
     @Published var codec: VideoCodec { didSet { store(codec.rawValue, "codec") } }
@@ -77,6 +86,7 @@ final class AppModel: ObservableObject {
         let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
         folder = defaults.string(forKey: "folder").map { URL(fileURLWithPath: $0, isDirectory: true) } ?? movies
+        standard = defaults.string(forKey: "standard").flatMap(TapeStandard.init) ?? .pal
         codec = defaults.string(forKey: "codec").flatMap(VideoCodec.init) ?? .h264
         quality = defaults.string(forKey: "quality").flatMap(Quality.init) ?? .high
         aspect = defaults.string(forKey: "aspect").flatMap(PictureAspect.init) ?? .standard
@@ -148,7 +158,7 @@ final class AppModel: ObservableObject {
             return
         }
         needsReconfigure = false
-        engine.configure(videoID: videoID, audioID: audioID, formatIndex: formatIndex)
+        engine.configure(videoID: videoID, audioID: audioID, formatIndex: formatIndex, standard: standard)
     }
 
     /// Verbindet nach einem Abbruch neu, höchstens dreimal ohne Bild dazwischen.
@@ -173,7 +183,7 @@ final class AppModel: ObservableObject {
     var settings: RecordingSettings {
         RecordingSettings(
             codec: codec, quality: quality, aspect: aspect, deinterlace: deinterlace, bottomFieldFirst: bottomFieldFirst,
-            crop: crop)
+            crop: crop, standard: standard)
     }
 
     func detectBorders() {
@@ -186,7 +196,7 @@ final class AppModel: ObservableObject {
     var remainingHours: Double? {
         guard let freeSpace else { return nil }
         let width = status.width > 0 ? status.width : 720
-        let height = status.height > 0 ? status.height : 576
+        let height = status.height > 0 ? status.height : standard.pictureHeight
         return Double(max(0, freeSpace - Self.minimumFreeSpace)) / Double(settings.bytesPerHour(width: width, height: height))
     }
 

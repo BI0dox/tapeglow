@@ -1,3 +1,4 @@
+import CoreMedia
 import XCTest
 @testable import VHSKern
 
@@ -31,12 +32,46 @@ final class LogicTests: XCTestCase {
             CaptureFormat(index: 2, width: 640, height: 480, frameRates: [25...25]),
             CaptureFormat(index: 3, width: 720, height: 480, frameRates: [25.00001...25.00001, 30...30]),
         ]
-        XCTAssertEqual(CaptureFormat.preferred(from: formats)?.index, 3)
-        XCTAssertNil(CaptureFormat.preferred(from: [formats[0]]))
+        XCTAssertEqual(CaptureFormat.preferred(from: formats, for: .pal)?.index, 3)
+        XCTAssertNil(CaptureFormat.preferred(from: [formats[0]], for: .pal))
         let twins = [CaptureFormat.Fidelity.compressed, .unknown, .uncompressed].enumerated().map {
             CaptureFormat(index: $0.offset, width: 720, height: 576, frameRates: [25...25], fidelity: $0.element)
         }
-        XCTAssertEqual(CaptureFormat.preferred(from: twins)?.index, 2)
+        XCTAssertEqual(CaptureFormat.preferred(from: twins, for: .pal)?.index, 2)
+    }
+
+    func testPrefersNTSCFormat() {
+        let formats = [
+            CaptureFormat(index: 0, width: 720, height: 576, frameRates: [25...25, 30...30]),
+            CaptureFormat(index: 1, width: 640, height: 480, frameRates: [30...30]),
+            CaptureFormat(index: 2, width: 720, height: 480, frameRates: [25...25]),
+            CaptureFormat(index: 3, width: 720, height: 480, frameRates: [25...25, 29.97...29.97]),
+        ]
+        XCTAssertEqual(CaptureFormat.preferred(from: formats, for: .ntsc)?.index, 3)
+        XCTAssertEqual(CaptureFormat.preferred(from: Array(formats[0...2]), for: .ntsc)?.index, 1)
+        XCTAssertNil(CaptureFormat.preferred(from: [formats[0], formats[2]], for: .ntsc))
+        XCTAssertEqual(CaptureFormat.preferred(from: formats, for: .pal)?.index, 0)
+    }
+
+    /// The device raises an exception for a duration it does not offer.
+    func testFrameDurationStaysWithinWhatTheDeviceOffers() {
+        func range(_ slowest: CMTime, _ fastest: CMTime) -> TapeStandard.RateRange {
+            TapeStandard.RateRange(rates: (1 / slowest.seconds)...(1 / fastest.seconds), shortest: fastest, longest: slowest)
+        }
+        // USB grabbers count in units of 100 nanoseconds.
+        let usb25 = CMTime(value: 400_000, timescale: 10_000_000)
+        let usb30 = CMTime(value: 333_333, timescale: 10_000_000)
+        let usb2997 = CMTime(value: 333_667, timescale: 10_000_000)
+        let slow = CMTime(value: 1, timescale: 5)
+        let fixed = [range(usb25, usb25), range(usb30, usb30)]
+        XCTAssertEqual(TapeStandard.pal.frameDuration(in: fixed), usb25)
+        XCTAssertEqual(TapeStandard.ntsc.frameDuration(in: fixed), usb30)
+        XCTAssertEqual(TapeStandard.ntsc.frameDuration(in: fixed + [range(usb2997, usb2997)]), usb2997)
+        XCTAssertEqual(TapeStandard.ntsc.frameDuration(in: [range(slow, usb2997)]), usb2997)
+        XCTAssertEqual(TapeStandard.ntsc.frameDuration(in: [range(slow, usb30)]), CMTime(value: 1001, timescale: 30_000))
+        XCTAssertEqual(TapeStandard.pal.frameDuration(in: [range(slow, usb30)]), CMTime(value: 1, timescale: 25))
+        XCTAssertNil(TapeStandard.ntsc.frameDuration(in: [range(usb25, usb25)]))
+        XCTAssertNil(TapeStandard.pal.frameDuration(in: [range(usb30, usb30)]))
     }
 
     func testAudioMatching() {

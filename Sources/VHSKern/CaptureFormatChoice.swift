@@ -17,13 +17,12 @@ public struct CaptureFormat: Equatable, Sendable {
         self.fidelity = fidelity
     }
 
-    /// PAL läuft mit 25 Bildern pro Sekunde.
-    public var supportsPAL: Bool { frameRates.contains { $0.lowerBound <= 25.01 && $0.upperBound >= 24.99 } }
-
-    /// Bestes Format für PAL-Kassetten; nil heißt: Voreinstellung des Systems lassen.
-    public static func preferred(from formats: [CaptureFormat]) -> CaptureFormat? {
-        for (width, height) in [(720, 576), (720, 480), (640, 480)] {
-            let matches = formats.filter { $0.width == width && $0.height == height && $0.supportsPAL }
+    /// The best format for tapes of this standard, or nil to keep the system's default.
+    public static func preferred(from formats: [CaptureFormat], for standard: TapeStandard) -> CaptureFormat? {
+        for (width, height) in standard.pictureSizes {
+            let matches = formats.filter {
+                $0.width == width && $0.height == height && $0.frameRates.contains(where: standard.isSupported)
+            }
             // Bei Gleichstand gewinnt das erste Format des Geräts.
             if let match = matches.min(by: { ($0.fidelity.rawValue, $0.index) < ($1.fidelity.rawValue, $1.index) }) {
                 return match

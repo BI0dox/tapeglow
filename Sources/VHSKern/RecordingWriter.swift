@@ -60,7 +60,7 @@ public final class RecordingWriter {
         var compression: [String: Any] = [
             AVVideoAverageBitRateKey: settings.videoBitRate(width: width, height: height),
             AVVideoMaxKeyFrameIntervalDurationKey: 2,
-            AVVideoExpectedSourceFrameRateKey: settings.deinterlace ? 50 : 25,
+            AVVideoExpectedSourceFrameRateKey: Int((settings.standard.frameRate * (settings.deinterlace ? 2 : 1)).rounded()),
             AVVideoPixelAspectRatioKey: [
                 AVVideoPixelAspectRatioHorizontalSpacingKey: pixel.horizontal,
                 AVVideoPixelAspectRatioVerticalSpacingKey: pixel.vertical,
@@ -207,7 +207,7 @@ public final class RecordingWriter {
     }
 
     private func halfFrameDuration(at time: CMTime) -> CMTime {
-        let fallback = CMTime(value: 1, timescale: 50)
+        let fallback = CMTimeMultiplyByRatio(settings.standard.frameDuration, multiplier: 1, divisor: 2)
         guard previousFrameTime.isNumeric else { return fallback }
         let half = CMTimeMultiplyByRatio(CMTimeSubtract(time, previousFrameTime), multiplier: 1, divisor: 2)
         // Nach einem Aussetzer wäre der Abstand zu groß.
