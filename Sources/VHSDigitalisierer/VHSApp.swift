@@ -5,7 +5,7 @@ struct VHSApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        Window("VHS Digitalisierer", id: "main") {
+        Window(Text(verbatim: "Tapeglow"), id: "main") {
             ContentView(model: delegate.model)
                 .task {
                     #if DEBUG
@@ -17,8 +17,9 @@ struct VHSApp: App {
         .defaultSize(width: 1240, height: 780)
         .commands {
             SidebarCommands()
-            CommandMenu("Aufnahme") { RecordingCommands(model: delegate.model) }
+            CommandMenu("Recording") { RecordingCommands(model: delegate.model) }
         }
+        Settings { LanguageSettings() }
     }
 }
 
@@ -27,16 +28,16 @@ struct RecordingCommands: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        Button(model.status.isRecording ? "Aufnahme stoppen" : "Aufnahme starten") {
+        Button(model.status.isRecording ? "Stop Recording" : "Start Recording") {
             model.page = .capture
             model.toggleRecording()
         }
             .disabled(!model.status.isRecording && !model.canRecord)
             .keyboardShortcut("r", modifiers: .command)
         Divider()
-        Button("Letzte Aufnahme ansehen", action: model.showLastRecording)
+        Button("View Last Recording", action: model.showLastRecording)
             .disabled(model.lastRecording == nil || model.status.isRecording)
-        Toggle("Einstellungen der Aufnahme zeigen", isOn: $model.showsSettings)
+        Toggle("Show Recording Settings", isOn: $model.showsSettings)
             .disabled(model.page != .capture)
     }
 }
@@ -58,10 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard model.status.isRecording else {
             guard model.library.isExporting else { return .terminateNow }
             let alert = NSAlert()
-            alert.messageText = "Eine Kopie wird noch erstellt"
-            alert.informativeText = "Beim Beenden wird sie verworfen. Das Original bleibt erhalten."
-            alert.addButton(withTitle: "Weiter erstellen")
-            alert.addButton(withTitle: "Verwerfen und beenden")
+            alert.messageText = String(localized: "A copy is still being created")
+            alert.informativeText = String(localized: "If you quit now, it will be discarded. The original is kept.")
+            alert.addButton(withTitle: String(localized: "Keep Creating"))
+            alert.addButton(withTitle: String(localized: "Discard and Quit"))
             guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
             // Während der Frage kann die Kopie fertig geworden sein.
             guard model.library.isExporting else { return .terminateNow }
@@ -69,10 +70,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .terminateLater
         }
         let alert = NSAlert()
-        alert.messageText = "Die Aufnahme läuft noch"
-        alert.informativeText = "Beim Beenden wird sie bis zu dieser Stelle gespeichert."
-        alert.addButton(withTitle: "Weiter aufnehmen")
-        alert.addButton(withTitle: "Speichern und beenden")
+        alert.messageText = String(localized: "Still recording")
+        alert.informativeText = String(localized: "If you quit now, the recording will be saved up to this point.")
+        alert.addButton(withTitle: String(localized: "Keep Recording"))
+        alert.addButton(withTitle: String(localized: "Save and Quit"))
         guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         guard model.status.isRecording else { return .terminateNow }
         model.finishThen { sender.reply(toApplicationShouldTerminate: true) }

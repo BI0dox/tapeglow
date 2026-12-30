@@ -14,10 +14,10 @@ struct SidebarView: View {
 
     var body: some View {
         List(selection: selection) {
-            Label("Neue Aufnahme", systemImage: "record.circle")
+            Label("New Recording", systemImage: "record.circle")
                 .badge(recordingTime.map { Text(Format.time(Double($0))).monospacedDigit() })
                 .tag(Item.capture)
-            Section("Meine Aufnahmen") {
+            Section("My Recordings") {
                 ForEach(library.visibleRecordings) { recording in
                     RecordingRow(
                         recording: recording, title: library.title(of: recording),
@@ -29,14 +29,14 @@ struct SidebarView: View {
                         .selectionDisabled(library.isExporting && recording.url != library.selection)
                 }
                 if library.visibleRecordings.isEmpty {
-                    Text(library.recordings.isEmpty ? "Noch keine Aufnahmen" : "Nichts gefunden")
+                    Text(library.recordings.isEmpty ? "No recordings yet" : "Nothing found")
                         .foregroundStyle(.secondary)
                         .selectionDisabled()
                 }
             }
         }
         .listStyle(.sidebar)
-        .searchable(text: $library.search, placement: .sidebar, prompt: "Titel, Jahr, Person …")
+        .searchable(text: $library.search, placement: .sidebar, prompt: "Title, year, person …")
         .onAppear(perform: refresh)
         .onChange(of: page) { refresh() }
         .onReceive(model.$folder.dropFirst().receive(on: RunLoop.main)) { _ in refresh() }
@@ -69,9 +69,9 @@ struct LibraryDetail: View {
             DetailView(library: library, recording: recording, isRecording: isRecording)
         } else {
             ContentUnavailableView(
-                "Keine Aufnahme gewählt", systemImage: "film.stack",
-                description: Text("Wähle links eine Aufnahme aus."))
-                .navigationTitle("Meine Aufnahmen")
+                "No recording selected", systemImage: "film.stack",
+                description: Text("Choose a recording on the left."))
+                .navigationTitle("My Recordings")
         }
     }
 }
@@ -127,11 +127,11 @@ struct EnhanceView: View {
 
     private var positionBar: some View {
         HStack(spacing: 12) {
-            Text("Stelle im Film")
+            Text("Position in film")
             Slider(value: $library.position, in: 0...0.98) { editing in
                 if !editing { library.updateComparison() }
             }
-            .accessibilityLabel("Stelle im Film")
+            .accessibilityLabel("Position in film")
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
@@ -140,26 +140,26 @@ struct EnhanceView: View {
 
     private var options: some View {
         Form {
-            Section("Bild auffrischen") {
-                Picker("Bild auffrischen", selection: $library.strength) {
+            Section("Refresh picture") {
+                Picker("Refresh picture", selection: $library.strength) {
                     ForEach(EnhancementStrength.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
-            Section("Länge") {
-                Toggle("Leeren Anfang und Schluss entfernen", isOn: $library.trims)
+            Section("Length") {
+                Toggle("Remove empty start and end", isOn: $library.trims)
                     .disabled(library.splits)
                 if let count = library.analysis?.segments.count, count > 1 {
-                    Toggle("In \(count) einzelne Filme aufteilen", isOn: $library.splits)
+                    Toggle("Split into \(count) separate films", isOn: $library.splits)
                 }
                 if !library.omitted.isEmpty {
-                    Button("Was wegfällt (\(library.omitted.count))") { showsOmitted = true }
+                    Button("What gets left out (\(library.omitted.count))") { showsOmitted = true }
                         .popover(isPresented: $showsOmitted, arrowEdge: .leading) { omittedList }
                 }
             }
-            Section("Ton") {
-                Toggle("Leisen Ton anheben", isOn: $library.raisesVolume)
+            Section("Sound") {
+                Toggle("Boost quiet sound", isOn: $library.raisesVolume)
             }
         }
         .formStyle(.grouped)
@@ -169,15 +169,15 @@ struct EnhanceView: View {
 
     private var omittedList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Diese Stellen fehlen in der Kopie").font(.headline)
-            Text("Sieh nach, ob dort wirklich nichts zu sehen ist. Stumme Texttafeln können wie leere Stellen wirken.")
+            Text("These parts are left out of the copy").font(.headline)
+            Text("Make sure there is really nothing to see there. Silent title cards can look like empty parts.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 ForEach(library.omitted, id: \.lowerBound) { range in
                     HStack {
-                        Text("\(Format.time(range.lowerBound)) bis \(Format.time(range.upperBound))").monospacedDigit()
+                        Text("\(Format.time(range.lowerBound)) to \(Format.time(range.upperBound))").monospacedDigit()
                         Spacer()
-                        Button("Zeigen") { library.show(range) }
+                        Button("Show") { library.show(range) }
                     }
                 }
             }
@@ -190,21 +190,21 @@ struct EnhanceView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let progress = library.exportProgress {
-                ProgressView(value: progress) { Text("Kopie wird erstellt, \(Int(progress * 100)) %") }
-                Button(action: library.cancelExport) { Text("Abbrechen").frame(maxWidth: .infinity) }
+                ProgressView(value: progress) { Text("Creating the copy, \(Format.percent(progress))") }
+                Button(action: library.cancelExport) { Text("Cancel").frame(maxWidth: .infinity) }
             } else if isRecording {
-                Text("Verbessern geht wieder, sobald die Aufnahme fertig ist.").foregroundStyle(.secondary)
+                Text("You can enhance again once the recording is finished.").foregroundStyle(.secondary)
             } else if let progress = library.analysisProgress {
-                ProgressView(value: progress) { Text("Aufnahme wird geprüft") }
+                ProgressView(value: progress) { Text("Checking the recording") }
             } else {
                 Text(status).foregroundStyle(.secondary)
                 if !library.results.isEmpty {
                     Button { NSWorkspace.shared.activateFileViewerSelecting(library.results) } label: {
-                        Text("Neue Dateien zeigen").frame(maxWidth: .infinity)
+                        Text("Show New Files").frame(maxWidth: .infinity)
                     }
                 }
                 Button(action: library.export) {
-                    Text("Verbesserte Kopie erstellen").frame(maxWidth: .infinity)
+                    Text("Create Enhanced Copy").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(library.analysis == nil)
@@ -216,8 +216,8 @@ struct EnhanceView: View {
 
     private var status: String {
         if let message = library.message { return message }
-        if !library.results.isEmpty { return "Fertig. Das Original ist unverändert." }
-        return "Das Original bleibt unverändert."
+        if !library.results.isEmpty { return String(localized: "Done. The original is unchanged.") }
+        return String(localized: "The original stays unchanged.")
     }
 }
 
@@ -241,9 +241,9 @@ struct ComparisonView: View {
                             .offset(x: proxy.size.width * split - 1)
                         VStack {
                             HStack {
-                                label("Vorher")
+                                label("Before")
                                 Spacer()
-                                label("Nachher")
+                                label("After")
                             }
                             Spacer()
                         }
@@ -260,7 +260,7 @@ struct ComparisonView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityLabel("Vergleich vorher und nachher")
+        .accessibilityLabel("Before and after comparison")
     }
 
     private func picture(_ image: CGImage, _ size: CGSize) -> some View {
@@ -277,7 +277,7 @@ struct ComparisonView: View {
             .accessibilityHidden(true)
     }
 
-    private func label(_ text: String) -> some View {
+    private func label(_ text: LocalizedStringKey) -> some View {
         Text(text).font(.caption).foregroundStyle(.white)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(.black.opacity(0.6), in: Capsule())

@@ -6,14 +6,14 @@ target="$(mkdir -p "$1" && cd "$1" && pwd)"
 cd "$(dirname "$0")/.."
 
 scripts/build-app.sh --demo
-app="build/VHS Demo.app"
+app="build/Tapeglow Demo.app"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-shoot() { # Zustand, Dateiname
-    local state="$1" name="$2"
+shoot() { # Zustand, Dateiname, Sprache
+    local state="$1" name="$2" language="${3:-en}"
     rm -f "$work/fenster"
-    VHS_DEMO="$state" VHS_DEMO_FENSTER="$work/fenster" "$app/Contents/MacOS/VHSDigitalisierer" &
+    VHS_DEMO="$state" VHS_DEMO_FENSTER="$work/fenster" "$app/Contents/MacOS/VHSDigitalisierer" -AppleLanguages "($language)" &
     local pid=$!
     for _ in $(seq 40); do [[ -s "$work/fenster" ]] && break; sleep 0.5; done
     [[ -s "$work/fenster" ]] || { echo "Kein Fenster für $state"; kill $pid; return 1; }
@@ -23,6 +23,8 @@ shoot() { # Zustand, Dateiname
 }
 
 for state in ohne-geraet aufnahme raender verbessern infos teilen; do shoot "$state" "$state"; done
+shoot aufnahme aufnahme-deutsch de
+shoot infos infos-deutsch de
 export VHS_DEMO_DUNKEL=1
 shoot aufnahme aufnahme-dunkel
 shoot infos infos-dunkel

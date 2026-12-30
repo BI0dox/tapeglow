@@ -38,10 +38,10 @@ final class SnapshotTests: XCTestCase {
         let model = model()
         try Demo.verbessern.prepare(model)
         let library = model.library
-        XCTAssertEqual(library.recordings.map(\.name), ["Urlaub 1994", "Einschulung", "Weihnachten bei Oma"])
+        XCTAssertEqual(library.recordings.map(\.name), ["Summer 1994", "First day of school", "Christmas at Grandma’s"])
         XCTAssertEqual(library.parts.count, 2)
-        library.search = "inge 1994"
-        XCTAssertEqual(library.visibleRecordings.map(\.name), ["Urlaub 1994"])
+        library.search = "rose 1994"
+        XCTAssertEqual(library.visibleRecordings.map(\.name), ["Summer 1994"])
         library.splits = false
         XCTAssertEqual(library.parts, [10...4_500])
         library.trims = false

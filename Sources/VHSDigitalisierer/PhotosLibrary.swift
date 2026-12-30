@@ -6,7 +6,7 @@ enum PhotosLibrary {
         case denied
 
         var errorDescription: String? {
-            "Die App darf nichts in Fotos ablegen. Erlaube es in den Systemeinstellungen unter Datenschutz & Sicherheit → Fotos."
+            String(localized: "The app isn’t allowed to add anything to Photos. Allow it in System Settings under Privacy & Security → Photos.")
         }
     }
 

@@ -35,11 +35,14 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         /// Hinweis in Worten; nil, wenn nichts Hörbares oder Sichtbares fehlt.
         public var summary: String? {
             var parts: [String] = []
-            if frames >= 5 { parts.append("\(frames) Bilder") }
+            if frames >= 5 { parts.append(String(localized: "\(frames) frames")) }
             if audioSeconds >= 0.1 {
-                parts.append(String(format: "%.1f Sekunden Ton", locale: Locale(identifier: "de_DE"), audioSeconds))
+                let seconds = audioSeconds.formatted(.number.precision(.fractionLength(1)).locale(.app))
+                parts.append(String(localized: "\(seconds) seconds of sound"))
             }
-            return parts.isEmpty ? nil : "Unterwegs sind \(parts.joined(separator: " und ")) verloren gegangen."
+            guard !parts.isEmpty else { return nil }
+            let list = parts.formatted(.list(type: .and).locale(.app))
+            return String(localized: "\(list) were lost along the way.")
         }
     }
 
@@ -227,7 +230,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
                     if session.canAddOutput(audioOutput) { session.addOutput(audioOutput) }
                     if session.canAddOutput(previewAudio) { session.addOutput(previewAudio) }
                 } else {
-                    emit(.problem("Das Tongerät „\(audioDevice.localizedName)“ lässt sich nicht öffnen. Wähle unter „Ton“ ein anderes Gerät oder „Ohne Ton“."))
+                    emit(.problem(String(localized: "The sound device “\(audioDevice.localizedName)” can’t be opened. Choose another device or “Without sound” under “Sound”.")))
                 }
             }
 
@@ -239,7 +242,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
             if let wanted { Self.apply(wanted, to: device) }
         } catch {
             session.commitConfiguration()
-            emit(.problem("„\(device.localizedName)“ lässt sich nicht öffnen: \(error.localizedDescription)"))
+            emit(.problem(String(localized: "“\(device.localizedName)” can’t be opened: \(error.localizedDescription)")))
             return
         }
 
@@ -365,7 +368,8 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         let error = note.userInfo?[AVCaptureSessionErrorKey] as? Error
         stopRecording()
         updateStatus { $0.isRunning = false }
-        emit(.connectionLost("Die Verbindung zum Grabber ist abgebrochen: \(error?.localizedDescription ?? "unbekannter Fehler")"))
+        let reason = error?.localizedDescription ?? String(localized: "unknown error")
+        emit(.connectionLost(String(localized: "The connection to the grabber was lost: \(reason)")))
     }
 }
 

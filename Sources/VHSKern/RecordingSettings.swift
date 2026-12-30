@@ -5,7 +5,7 @@ public enum VideoCodec: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
     public var avCodec: AVVideoCodecType { self == .h264 ? .h264 : .hevc }
-    public var label: String { self == .h264 ? "H.264 (läuft überall)" : "HEVC (kleinere Dateien)" }
+    public var label: String { self == .h264 ? String(localized: "H.264 (plays everywhere)") : String(localized: "HEVC (smaller files)") }
 }
 
 public enum Quality: String, CaseIterable, Identifiable, Sendable {
@@ -15,9 +15,9 @@ public enum Quality: String, CaseIterable, Identifiable, Sendable {
 
     public var label: String {
         switch self {
-        case .normal: "Normal"
-        case .high: "Hoch"
-        case .maximum: "Maximal"
+        case .normal: String(localized: "Normal")
+        case .high: String(localized: "High")
+        case .maximum: String(localized: "Maximum")
         }
     }
 
@@ -38,9 +38,9 @@ public enum PictureAspect: String, CaseIterable, Identifiable, Sendable {
 
     public var label: String {
         switch self {
-        case .standard: "4:3 (VHS üblich)"
+        case .standard: String(localized: "4:3 (standard for VHS)")
         case .wide: "16:9"
-        case .source: "Wie vom Grabber geliefert"
+        case .source: String(localized: "As delivered by the grabber")
         }
     }
 

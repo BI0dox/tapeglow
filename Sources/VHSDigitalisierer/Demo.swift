@@ -21,12 +21,12 @@ enum Demo: String, CaseIterable {
     func prepare(_ model: AppModel) throws {
         // Ein eigener Ordner, damit die Seitenleiste nicht den Inhalt von „Filme“ zeigt.
         let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vhs-\(UUID().uuidString)/VHS-Kassetten", isDirectory: true)
+            .appendingPathComponent("vhs-\(UUID().uuidString)/VHS tapes", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         model.folder = folder
         model.access = .granted
         let library = model.library
-        for (index, name) in ["Urlaub 1994", "Einschulung", "Weihnachten bei Oma"].enumerated() {
+        for (index, name) in ["Summer 1994", "First day of school", "Christmas at Grandma’s"].enumerated() {
             let file = folder.appendingPathComponent("\(name).mp4")
             try Data(count: 1_000).write(to: file)
             try FileManager.default.setAttributes(
@@ -40,7 +40,7 @@ enum Demo: String, CaseIterable {
         guard let first = library.recordings.first else { return }
         library.update(
             RecordingInfo(
-                title: "Urlaub an der Ostsee", year: 1994, month: 7, people: "Oma Inge, Klaus", notes: "Kassette 3, Rückseite"),
+                title: "Summer at the seaside", year: 1994, month: 7, people: "Grandma Rose, Peter", notes: "Tape 3, side B"),
             for: first)
 
         switch self {
@@ -49,7 +49,7 @@ enum Demo: String, CaseIterable {
             model.videoDevices = [DeviceInfo(id: "v", name: "AV to USB2.0", isUSB: true)]
             model.audioDevices = [DeviceInfo(id: "a", name: "AV to USB2.0 Mic", isUSB: true)]
             model.videoID = "v"
-            model.title = "Einschulung Klaus"
+            model.title = "Peter’s first day of school"
             model.status.isRunning = true
             model.status.hasPicture = true
             model.status.width = 720

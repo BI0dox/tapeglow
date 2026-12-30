@@ -1,16 +1,17 @@
 #!/bin/bash
-# Baut "build/VHS Digitalisierer.app". Mit --install landet sie in /Applications.
-# Mit --demo entsteht "build/VHS Demo.app" mit Beispieldaten für scripts/bilder.sh.
+# Baut "build/Tapeglow.app". Mit --install landet sie in /Applications.
+# Mit --demo entsteht "build/Tapeglow Demo.app" mit Beispieldaten für scripts/bilder.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 configuration=release
-app="build/VHS Digitalisierer.app"
+app="build/Tapeglow.app"
 if [[ "${1:-}" == "--demo" ]]; then
     configuration=debug
-    app="build/VHS Demo.app"
+    app="build/Tapeglow Demo.app"
 fi
 
+scripts/check-strings.py
 swift build -c "$configuration" --product VHSDigitalisierer
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
@@ -24,6 +25,8 @@ cp App/Info.plist "$app/Contents/Info.plist"
 
 # Das Icon (App/AppIcon.icon) braucht Xcode 26 oder neuer.
 mkdir -p "$app/Contents/Resources"
+plutil -lint App/*.lproj/*.strings
+cp -R App/*.lproj "$app/Contents/Resources/"
 xcrun actool App/AppIcon.icon --compile "$app/Contents/Resources" \
     --app-icon AppIcon --output-partial-info-plist build/icon.plist --platform macosx --target-device mac \
     --minimum-deployment-target 14.0 --errors --warnings --output-format human-readable-text
@@ -35,9 +38,10 @@ codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 
 if [[ "${1:-}" == "--install" ]]; then
-    rm -rf "/Applications/VHS Digitalisierer.app"
+    # Bis Version 1.4 hieß die App "VHS Digitalisierer".
+    rm -rf "/Applications/Tapeglow.app" "/Applications/VHS Digitalisierer.app"
     cp -R "$app" /Applications/
-    echo "Installiert: /Applications/VHS Digitalisierer.app"
+    echo "Installiert: /Applications/Tapeglow.app"
 else
     echo "Fertig: $app"
 fi

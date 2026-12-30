@@ -36,7 +36,7 @@ struct CaptureView: View {
             .background(.black)
             // Auf dem schwarzen Grund des Videobilds sind helle Schrift und dunkles Glas gut lesbar.
             .environment(\.colorScheme, .dark)
-            .navigationTitle("Neue Aufnahme")
+            .navigationTitle("New Recording")
             .inspector(isPresented: $model.showsSettings) {
                 SettingsPanel(model: model)
                     .inspectorColumnWidth(min: 290, ideal: 320, max: 400)
@@ -44,9 +44,9 @@ struct CaptureView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { model.showsSettings.toggle() } label: {
-                        Label("Einstellungen", systemImage: "sidebar.trailing")
+                        Label("Settings", systemImage: "sidebar.trailing")
                     }
-                    .help(model.showsSettings ? "Einstellungen ausblenden" : "Einstellungen einblenden")
+                    .help(model.showsSettings ? "Hide settings" : "Show settings")
                 }
             }
     }
@@ -75,21 +75,21 @@ struct CaptureView: View {
     @ViewBuilder private var hint: some View {
         if model.access == .denied {
             ContentUnavailableView {
-                Label("Kein Zugriff auf Kamera und Mikrofon", systemImage: "lock")
+                Label("No access to camera and microphone", systemImage: "lock")
             } description: {
-                Text("macOS behandelt den Grabber wie eine Kamera mit Mikrofon. Erlaube der App beides in den Systemeinstellungen und starte sie danach neu.")
+                Text("macOS treats the video grabber like a camera with a microphone. Allow both in System Settings, then reopen the app.")
             } actions: {
-                Button("Kamera-Freigabe öffnen") { openPrivacy("Privacy_Camera") }
-                Button("Mikrofon-Freigabe öffnen") { openPrivacy("Privacy_Microphone") }
+                Button("Open Camera Settings") { openPrivacy("Privacy_Camera") }
+                Button("Open Microphone Settings") { openPrivacy("Privacy_Microphone") }
             }
         } else if model.videoDevices.isEmpty {
             ContentUnavailableView(
-                "Kein Grabber gefunden", systemImage: "cable.connector",
-                description: Text("Schließe den Video-Grabber per USB an. Er erscheint hier automatisch."))
+                "No video grabber found", systemImage: "cable.connector",
+                description: Text("Connect the video grabber via USB. It will show up here automatically."))
         } else {
             ContentUnavailableView(
-                "Noch kein Bild", systemImage: "play.tv",
-                description: Text("Prüfe die Kabel zwischen Rekorder und Grabber und drücke am Rekorder auf Play."))
+                "No picture yet", systemImage: "play.tv",
+                description: Text("Check the cables between the VCR and the grabber, then press Play on the VCR."))
         }
     }
 
@@ -147,7 +147,7 @@ struct RecordingBar: View {
         HStack(spacing: 16) {
             Button(action: model.toggleRecording) {
                 Label(
-                    model.status.isRecording ? "Stopp" : "Aufnehmen",
+                    model.status.isRecording ? "Stop" : "Record",
                     systemImage: model.status.isRecording ? "stop.fill" : "record.circle")
                     .frame(minWidth: 100)
             }
@@ -166,8 +166,8 @@ struct RecordingBar: View {
             .lineLimit(2)
             .layoutPriority(1)
             if model.lastRecording != nil, !model.status.isRecording {
-                Button("Ansehen", action: model.showLastRecording)
-                    .help("Letzte Aufnahme ansehen und verbessern")
+                Button("View", action: model.showLastRecording)
+                    .help("View and enhance the last recording")
                     .fixedSize()
                     .buttonBorderShape(.capsule)
             }
@@ -183,16 +183,16 @@ struct RecordingBar: View {
 
     private var detail: String {
         if model.status.isRecording {
-            var text = Format.bytes(model.status.fileSize)
-            if model.status.droppedFrames > 0 { text += ", \(model.status.droppedFrames) Bilder verloren" }
-            if model.status.isAudioMissing { text += ", kein Ton vom Tongerät" }
-            return text
+            var parts = [Format.bytes(model.status.fileSize)]
+            if model.status.droppedFrames > 0 { parts.append(String(localized: "frames lost: \(model.status.droppedFrames)")) }
+            if model.status.isAudioMissing { parts.append(String(localized: "no sound from the sound device")) }
+            return parts.joined(separator: ", ")
         }
-        if model.library.isBusy { return "Möglich, sobald die Verbesserung fertig ist" }
-        guard model.status.hasPicture else { return "Bereit, sobald ein Bild ankommt" }
+        if model.library.isBusy { return String(localized: "Available once the copy is finished") }
+        guard model.status.hasPicture else { return String(localized: "Ready as soon as there is a picture") }
         let rate = Int(model.status.framesPerSecond.rounded())
-        let crop = model.crop == .none ? "" : ", Ränder werden abgeschnitten"
-        return "\(model.status.width) × \(model.status.height), \(rate) Bilder/s\(crop)"
+        let picture = Format.picture(width: model.status.width, height: model.status.height, rate: "\(rate)")
+        return model.crop == .none ? picture : "\(picture), \(String(localized: "borders are cropped"))"
     }
 }
 
@@ -202,7 +202,7 @@ struct LevelMeter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if levels.isEmpty {
-                Text("Kein Ton").font(.caption).foregroundStyle(.secondary)
+                Text("No sound").font(.caption).foregroundStyle(.secondary)
             } else {
                 ForEach(Array(levels.prefix(2).enumerated()), id: \.offset) { _, level in
                     GeometryReader { proxy in
@@ -217,8 +217,8 @@ struct LevelMeter: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("Tonpegel")
-        .accessibilityValue(levels.max().map { "\(Int($0)) Dezibel" } ?? "kein Ton")
+        .accessibilityLabel("Sound level")
+        .accessibilityValue(levels.max().map { String(localized: "\(Int($0)) decibels") } ?? String(localized: "No sound"))
     }
 }
 
@@ -228,93 +228,93 @@ struct SettingsPanel: View {
 
     var body: some View {
         Form {
-            Section("Kassette") {
-                TextField("Titel", text: $model.title, prompt: Text("z. B. Urlaub 1994"))
-                LabeledContent("Speicherort") {
+            Section("Tape") {
+                TextField("Title", text: $model.title, prompt: Text("e.g. Summer 1994"))
+                LabeledContent("Save to") {
                     Button(model.folder.lastPathComponent, action: model.chooseFolder)
                         .disabled(model.status.isRecording)
                 }
                 if let hours = model.remainingHours {
-                    LabeledContent("Platz für", value: "etwa \(Int(hours)) Stunden")
+                    LabeledContent("Space for", value: String(localized: "about \(Int(hours)) hours"))
                 }
                 if let url = model.lastRecording {
-                    Button("Letzte Aufnahme im Finder zeigen") {
+                    Button("Show Last Recording in Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
                     }
                 }
             }
-            Section("Eingang") {
-                Picker("Bild", selection: $model.videoID) {
-                    if model.videoDevices.isEmpty { Text("Kein Gerät").tag(String?.none) }
+            Section("Input") {
+                Picker("Picture", selection: $model.videoID) {
+                    if model.videoDevices.isEmpty { Text("No device").tag(String?.none) }
                     ForEach(model.videoDevices) { Text($0.name).tag(String?.some($0.id)) }
                 }
-                Picker("Ton", selection: $model.audioID) {
-                    Text("Ohne Ton").tag(String?.none)
+                Picker("Sound", selection: $model.audioID) {
+                    Text("Without sound").tag(String?.none)
                     ForEach(model.audioDevices) { Text($0.name).tag(String?.some($0.id)) }
                 }
                 if model.videoID != nil, model.audioID == nil {
-                    Label("Es wird ohne Ton aufgenommen.", systemImage: "exclamationmark.triangle")
+                    Label("Recording without sound.", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
                 }
             }
             .disabled(model.status.isRecording)
-            Section("Mithören") {
-                Slider(value: $model.monitorVolume, in: 0...1) { Text("Lautstärke") }
+            Section("Listen") {
+                Slider(value: $model.monitorVolume, in: 0...1) { Text("Volume") }
             }
             Section {
-                Picker("Qualität", selection: $model.quality) {
+                Picker("Quality", selection: $model.quality) {
                     ForEach(Quality.allCases) { Text($0.label).tag($0) }
                 }
-                Toggle("Streifen bei Bewegung entfernen", isOn: $model.deinterlace)
+                Toggle("Remove stripes in motion", isOn: $model.deinterlace)
                 if model.deinterlace {
-                    Toggle("Halbbilder vertauschen, falls Bewegung ruckelt", isOn: $model.bottomFieldFirst)
+                    Toggle("Swap fields if motion stutters", isOn: $model.bottomFieldFirst)
                 }
             } header: {
-                Text("Aufnahme")
+                Text("Recording")
             } footer: {
-                Text("Schalte die Streifen-Korrektur nur ein, wenn du bei Bewegung feine waagerechte Streifen siehst. Sie wirkt in der Datei, nicht in der Vorschau.")
+                Text("Only turn this on if you see fine horizontal stripes when things move. It changes the file, not the preview.")
                     .sectionFooter()
             }
             .disabled(model.status.isRecording)
             Section {
-                edge("Links", $model.crop.left)
-                edge("Rechts", $model.crop.right)
-                edge("Oben", $model.crop.top)
-                edge("Unten", $model.crop.bottom)
+                edge("Left", $model.crop.left)
+                edge("Right", $model.crop.right)
+                edge("Top", $model.crop.top)
+                edge("Bottom", $model.crop.bottom)
                 HStack {
-                    Button(model.isDetectingBorders ? "Suche läuft …" : "Ränder erkennen", action: model.detectBorders)
+                    Button(model.isDetectingBorders ? "Searching …" : "Detect Borders", action: model.detectBorders)
                         .disabled(!model.status.hasPicture || model.isDetectingBorders)
                     Spacer()
-                    Button("Zurücksetzen") { model.crop = .none }
+                    Button("Reset") { model.crop = .none }
                         .disabled(model.crop == .none)
                 }
             } header: {
-                Text("Ränder abschneiden")
+                Text("Crop borders")
             } footer: {
-                Text("Rot markierte Bereiche fehlen später in der Datei. Einen flackernden Streifen am unteren Rand stellst du unter „Unten“ von Hand ein.")
+                Text("Areas marked in red will be missing from the file. To remove a flickering strip at the lower edge, set “Bottom” by hand.")
                     .sectionFooter()
             }
             .disabled(model.status.isRecording)
-            Section("Automatisch stoppen") {
-                Picker("Nach Spielzeit", selection: $model.stopAfterMinutes) {
-                    Text("Aus").tag(0)
-                    ForEach([30, 45, 60, 90, 120, 180, 195, 240, 300, 360, 480], id: \.self) { Text("\($0) Minuten").tag($0) }
+            Section("Stop automatically") {
+                Picker("After playing time", selection: $model.stopAfterMinutes) {
+                    Text("Off").tag(0)
+                    ForEach([30, 45, 60, 90, 120, 180, 195, 240, 300, 360, 480], id: \.self) { Text("\($0) minutes").tag($0) }
                 }
-                Toggle("Nach 5 Minuten ohne Bild und Ton", isOn: $model.stopWhenIdle)
+                Toggle("After 5 minutes without picture and sound", isOn: $model.stopWhenIdle)
             }
             Section {
-                DisclosureGroup("Erweitert", isExpanded: $showsAdvanced) {
-                    Picker("Seitenverhältnis", selection: $model.aspect) {
+                DisclosureGroup("Advanced", isExpanded: $showsAdvanced) {
+                    Picker("Aspect ratio", selection: $model.aspect) {
                         ForEach(PictureAspect.allCases) { Text($0.label).tag($0) }
                     }
-                    Picker("Videoformat", selection: $model.codec) {
+                    Picker("Video format", selection: $model.codec) {
                         ForEach(VideoCodec.allCases) { Text($0.label).tag($0) }
                     }
                     Picker("Format", selection: $model.formatIndex) {
-                        Text("Automatisch").tag(Int?.none)
+                        Text("Automatic").tag(Int?.none)
                         ForEach(model.formats, id: \.index) { Text(Format.describe($0)).tag(Int?.some($0.index)) }
                     }
-                    Toggle("Ton von 96-kHz-Mono-Sticks korrigieren", isOn: $model.stereoRepair)
+                    Toggle("Fix sound from 96 kHz mono sticks", isOn: $model.stereoRepair)
                 }
             }
             .disabled(model.status.isRecording)
@@ -322,7 +322,7 @@ struct SettingsPanel: View {
         .formStyle(.grouped)
     }
 
-    private func edge(_ label: String, _ value: Binding<Int>) -> some View {
+    private func edge(_ label: LocalizedStringKey, _ value: Binding<Int>) -> some View {
         LabeledContent(label) {
             HStack(spacing: 8) {
                 Text("\(value.wrappedValue)").monospacedDigit()
@@ -347,6 +347,10 @@ enum Format {
         return String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
     }
 
+    static func percent(_ share: Double) -> String {
+        share.formatted(.percent.precision(.fractionLength(0)).locale(.app))
+    }
+
     static func bytes(_ count: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
     }
@@ -354,11 +358,17 @@ enum Format {
     static func describe(_ format: CaptureFormat) -> String {
         let rates = format.frameRates.map { Int($0.upperBound.rounded()) }
         let unique = Array(Set(rates)).sorted().map(String.init).joined(separator: "/")
-        let kind = switch format.fidelity {
-        case .uncompressed: ", unkomprimiert"
-        case .compressed: ", komprimiert"
-        case .unknown: ""
+        let picture = Self.picture(width: format.width, height: format.height, rate: unique)
+        return switch format.fidelity {
+        case .uncompressed: "\(picture), \(String(localized: "uncompressed"))"
+        case .compressed: "\(picture), \(String(localized: "compressed"))"
+        case .unknown: picture
         }
-        return "\(format.width) × \(format.height), \(unique) Bilder/s\(kind)"
+    }
+
+    static func picture(width: Int, height: Int, rate: String) -> String {
+        // Als Text eingesetzt, weil Zahlen in übersetzten Texten Tausenderpunkte bekommen.
+        let size = "\(width) × \(height)"
+        return String(localized: "\(size), \(rate) fps")
     }
 }
