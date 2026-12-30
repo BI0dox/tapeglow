@@ -1,0 +1,18 @@
+# Temporary: prints the public half of the update key, which belongs into App/Info.plist.
+name: Public key
+on:
+  push:
+    branches: [claude/project-thread-5o9bla]
+permissions:
+  contents: read
+jobs:
+  public-key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/appcast.py public-key
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
