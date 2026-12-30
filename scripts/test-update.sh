@@ -11,33 +11,34 @@ work="$(mktemp -d)"
 mkdir "$work/server"
 python3 -u -m http.server "$port" --bind 127.0.0.1 --directory "$work/server" 2>"$work/requests.log" &
 server=$!
-app_pid=""
-trap 'kill $server $app_pid 2>/dev/null || true; rm -rf "$work"' EXIT
+trap 'kill $server 2>/dev/null || true; rm -rf "$work"' EXIT
 
 version() { plutil -extract CFBundleVersion raw "$1/Contents/Info.plist"; }
 
-prepare() { # folder, bundle ID, build number
+prepare() { # folder, bundle ID, build number, feed
     mkdir -p "$1"
     cp -R build/Tapeglow.app "$1/"
     local plist="$1/Tapeglow.app/Contents/Info.plist"
     plutil -replace CFBundleIdentifier -string "$2" "$plist"
     plutil -replace CFBundleVersion -string "$3" "$plist"
     plutil -replace SUPublicEDKey -string "$(scripts/appcast.py public-key)" "$plist"
-    plutil -replace SUFeedURL -string "http://localhost:$port/appcast.xml" "$plist"
+    plutil -replace SUFeedURL -string "http://localhost:$port/$4" "$plist"
     plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$plist"
     plutil -replace SUEnableAutomaticChecks -bool true "$plist"
     plutil -replace SUAutomaticallyUpdate -bool true "$plist"
     codesign --force --sign - "$1/Tapeglow.app"
 }
 
-try_update() { # name, "intact" or "changed"
-    local id="de.vhs-digitalisierer.updatetest.$1" installed="$work/$1/installed/Tapeglow.app"
-    prepare "$work/$1/installed" "$id" 1
-    prepare "$work/$1/new" "$id" 2
-    local zip="$work/server/$1.zip"
+try_update() ( # "intact" or "changed"; a subshell, so that both can run at the same time
+    app_pid=""
+    trap '[[ -z "$app_pid" ]] || kill "$app_pid" 2>/dev/null || true' EXIT
+    id="de.vhs-digitalisierer.updatetest.$1" installed="$work/$1/installed/Tapeglow.app"
+    prepare "$work/$1/installed" "$id" 1 "$1.xml"
+    prepare "$work/$1/new" "$id" 2 "$1.xml"
+    zip="$work/server/$1.zip"
     ditto -c -k --keepParent "$work/$1/new/Tapeglow.app" "$zip"
-    scripts/appcast.py feed "$zip" "http://localhost:$port/$1.zip" "$work/server/appcast.xml"
-    if [[ "$2" == changed ]]; then
+    scripts/appcast.py feed "$zip" "http://localhost:$port/$1.zip" "$work/server/$1.xml"
+    if [[ "$1" == changed ]]; then
         # Turns the last byte around, so size and signature still look plausible.
         python3 - "$zip" <<'PY'
 import sys
@@ -48,21 +49,27 @@ PY
     "$installed/Contents/MacOS/VHSDigitalisierer" >"$work/$1.log" 2>&1 &
     app_pid=$!
     for _ in $(seq 60); do grep -q "GET /$1.zip" "$work/requests.log" && break; sleep 1; done
-    grep -q "GET /$1.zip" "$work/requests.log" || { echo "$1: never downloaded"; cat "$work/$1.log" "$work/requests.log"; return 1; }
+    grep -q "GET /$1.zip" "$work/requests.log" || { echo "$1: never downloaded"; cat "$work/$1.log" "$work/requests.log"; exit 1; }
     sleep 15 # Sparkle checks and unpacks the update, then waits for the app to quit.
     kill "$app_pid"; wait "$app_pid" 2>/dev/null || true
     app_pid=""
     for _ in $(seq 30); do [[ "$(version "$installed")" == 2 ]] && break; sleep 1; done
-    local expected=2
-    [[ "$2" == changed ]] && expected=1
+    expected=2
+    [[ "$1" != changed ]] || expected=1
     if [[ "$(version "$installed")" != "$expected" ]]; then
         echo "$1: build $(version "$installed") is installed, expected $expected"
         cat "$work/$1.log"
-        return 1
+        exit 1
     fi
     codesign --verify --deep --strict "$installed"
     echo "$1 update: as expected, build $expected is installed"
-}
+)
 
-try_update intact intact
-try_update changed changed
+try_update intact &
+intact=$!
+try_update changed &
+changed=$!
+failed=0
+wait "$intact" || failed=1
+wait "$changed" || failed=1
+exit "$failed"
