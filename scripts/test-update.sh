@@ -42,10 +42,11 @@ try_update() ( # "genuine" or "forged"; a subshell, so that both can run at the 
     scripts/appcast.py feed "$zip" "http://localhost:$port/$1.zip" "$work/server/$1.xml"
     "$installed/Contents/MacOS/VHSDigitalisierer" >"$work/$1.log" 2>&1 &
     app_pid=$!
-    for _ in $(seq 60); do grep -q "GET /$1.zip" "$work/requests.log" && break; sleep 1; done
-    grep -q "GET /$1.zip" "$work/requests.log" || { echo "$1: never downloaded"; cat "$work/$1.log" "$work/requests.log"; exit 1; }
+    for _ in $(seq 60); do grep -q "GET /$1.zip" "$work/requests.log" && break; kill -0 "$app_pid" 2>/dev/null || break; sleep 1; done
+    grep -q "GET /$1.zip" "$work/requests.log" || { echo "$1: the app quit or never downloaded the update"; cat "$work/$1.log" "$work/requests.log"; exit 1; }
     sleep 15 # Sparkle checks and unpacks the update, then waits for the app to quit.
-    kill "$app_pid"; wait "$app_pid" 2>/dev/null || true
+    kill "$app_pid" || { echo "$1: the app quit by itself"; cat "$work/$1.log"; exit 1; }
+    wait "$app_pid" 2>/dev/null || true
     app_pid=""
     for _ in $(seq 30); do [[ "$(version "$installed")" == 2 ]] && break; sleep 1; done
     expected=2
