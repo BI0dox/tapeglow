@@ -40,9 +40,22 @@ Your original recording is never changed. Every improvement is a new copy.
 ## Install
 
 1. Download `Tapeglow.zip` from the [latest release](https://github.com/Biodox13/tapeglow/releases/latest) and unzip it.
-2. Drag Tapeglow into your *Applications* folder and open it. macOS blocks the first start because the app is not notarized by Apple.
-3. Go to *System Settings → Privacy & Security* and click *Open Anyway*.
+2. Drag Tapeglow into your *Applications* folder.
+3. Open it once. **macOS will show a warning**, see below.
 4. Allow access to the camera and microphone. macOS treats the grabber as both.
+
+### macOS says it cannot check the app
+
+This is expected. Apple only checks apps from developers with a paid yearly membership, and Tapeglow is a free hobby
+project without one. The complete source code is on this page, and you can also [build the app yourself](#build-it-yourself).
+
+To open it the first time:
+
+1. In the warning, click *Done*, not *Move to Trash*.
+2. Open *System Settings → Privacy & Security* and scroll down to the message about Tapeglow.
+3. Click *Open Anyway* and confirm.
+
+After that, Tapeglow opens like any other app. macOS may ask again after an update.
 
 ## Record your first tape
 
