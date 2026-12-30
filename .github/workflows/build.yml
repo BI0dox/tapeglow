@@ -25,12 +25,12 @@ jobs:
         run: scripts/build-app.sh
       - name: Tests
         run: swift test
-        env:
-          SNAPSHOT_DIR: ${{ github.workspace }}/build/bilder
+      - name: Take pictures
+        run: scripts/bilder.sh build/bilder
       - name: Check launch
         run: |
           open -n "build/Tapeglow.app"
-          sleep 5
+          sleep 10
           pgrep -x VHSDigitalisierer
           pkill -x VHSDigitalisierer
       - name: Test updating

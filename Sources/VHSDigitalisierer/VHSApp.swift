@@ -8,8 +8,10 @@ struct VHSApp: App {
         Window(Text(verbatim: "Tapeglow"), id: "main") {
             ContentView(model: delegate.model)
                 .task {
+                    // macOS puts the cursor into the title field, selects its text and scrolls the settings.
+                    NSApp.keyWindow?.makeFirstResponder(nil)
                     #if DEBUG
-                    if let demo = Demo.current { return await demo.showOff() }
+                    if let demo = Demo.current { return await demo.showOff(delegate.model) }
                     #endif
                     await delegate.model.start()
                 }
