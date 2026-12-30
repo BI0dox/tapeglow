@@ -34,7 +34,7 @@ struct CaptureView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
-        .background(.black)
+        .background(.black, ignoresSafeAreaEdges: [.horizontal, .bottom])
         // Auf dem schwarzen Grund des Videobilds sind helle Schrift und dunkles Glas gut lesbar.
         .environment(\.colorScheme, .dark)
         .navigationTitle("New Recording")
@@ -152,10 +152,7 @@ struct RecordingBar: View {
                     systemImage: model.status.isRecording ? "stop.fill" : "record.circle")
                     .frame(minWidth: 100)
             }
-            .controlSize(.large)
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .tint(.red)
+            .buttonStyle(RecordButtonStyle())
             .disabled(!model.status.isRecording && !model.canRecord)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -194,6 +191,22 @@ struct RecordingBar: View {
         let rate = Int(model.status.framesPerSecond.rounded())
         let picture = Format.picture(width: model.status.width, height: model.status.height, rate: "\(rate)")
         return model.crop == .none ? picture : "\(picture), \(String(localized: "borders are cropped"))"
+    }
+}
+
+/// Red with a white label in every state. The system style turns a red tint on the dark bar into pale pink.
+struct RecordButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.medium)
+            .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.5))
+            .padding(.horizontal, 14)
+            .frame(height: 30)
+            .background(Color(red: 0.85, green: 0.12, blue: 0.14).opacity(isEnabled ? 1 : 0.35), in: Capsule())
+            .brightness(configuration.isPressed ? -0.12 : 0)
+            .contentShape(Capsule())
     }
 }
 
