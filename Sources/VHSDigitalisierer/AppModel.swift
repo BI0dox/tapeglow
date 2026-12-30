@@ -18,6 +18,7 @@ final class AppModel: ObservableObject {
     let library: LibraryModel
 
     @Published var page = Page.capture
+    @Published var showsSettings: Bool { didSet { store(showsSettings, "showsSettings") } }
 
     @Published var access = Access.unknown
     @Published var videoDevices: [DeviceInfo] = []
@@ -31,6 +32,15 @@ final class AppModel: ObservableObject {
     @Published var videoID: String? { didSet { if videoID != oldValue { videoDeviceChanged() } } }
     @Published var audioID: String? { didSet { if audioID != oldValue { reconfigure() } } }
     @Published var formatIndex: Int? { didSet { if formatIndex != oldValue { reconfigure() } } }
+
+    @Published var standard: TapeStandard {
+        didSet {
+            guard standard != oldValue else { return }
+            store(standard.rawValue, "standard")
+            // A format picked by hand for the other standard would get in the way.
+            if formatIndex != nil { formatIndex = nil } else { reconfigure() }
+        }
+    }
 
     @Published var title = ""
     @Published var folder: URL { didSet { store(folder.path, "folder"); refreshFreeSpace() } }
@@ -72,9 +82,11 @@ final class AppModel: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         library = LibraryModel(defaults: defaults)
+        showsSettings = defaults.object(forKey: "showsSettings") as? Bool ?? true
         let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
         folder = defaults.string(forKey: "folder").map { URL(fileURLWithPath: $0, isDirectory: true) } ?? movies
+        standard = defaults.string(forKey: "standard").flatMap(TapeStandard.init) ?? .pal
         codec = defaults.string(forKey: "codec").flatMap(VideoCodec.init) ?? .h264
         quality = defaults.string(forKey: "quality").flatMap(Quality.init) ?? .high
         aspect = defaults.string(forKey: "aspect").flatMap(PictureAspect.init) ?? .standard
@@ -146,7 +158,7 @@ final class AppModel: ObservableObject {
             return
         }
         needsReconfigure = false
-        engine.configure(videoID: videoID, audioID: audioID, formatIndex: formatIndex)
+        engine.configure(videoID: videoID, audioID: audioID, formatIndex: formatIndex, standard: standard)
     }
 
     /// Verbindet nach einem Abbruch neu, höchstens dreimal ohne Bild dazwischen.
@@ -171,7 +183,7 @@ final class AppModel: ObservableObject {
     var settings: RecordingSettings {
         RecordingSettings(
             codec: codec, quality: quality, aspect: aspect, deinterlace: deinterlace, bottomFieldFirst: bottomFieldFirst,
-            crop: crop)
+            crop: crop, standard: standard)
     }
 
     func detectBorders() {
@@ -184,7 +196,7 @@ final class AppModel: ObservableObject {
     var remainingHours: Double? {
         guard let freeSpace else { return nil }
         let width = status.width > 0 ? status.width : 720
-        let height = status.height > 0 ? status.height : 576
+        let height = status.height > 0 ? status.height : standard.pictureHeight
         return Double(max(0, freeSpace - Self.minimumFreeSpace)) / Double(settings.bytesPerHour(width: width, height: height))
     }
 
@@ -196,17 +208,17 @@ final class AppModel: ObservableObject {
         guard canRecord else { return }
         refreshFreeSpace()
         guard FileManager.default.isWritableFile(atPath: folder.path) else {
-            notice = Notice(title: "Ordner nicht beschreibbar", text: "Bitte einen anderen Speicherort wählen.")
+            notice = Notice(title: String(localized: "Can’t write to this folder"), text: String(localized: "Please choose a different location."))
             return
         }
         if let freeSpace, freeSpace < Self.minimumFreeSpace {
-            notice = Notice(title: "Zu wenig Speicherplatz", text: "Bitte Platz schaffen oder einen anderen Speicherort wählen.")
+            notice = Notice(title: String(localized: "Not enough free space"), text: String(localized: "Please free up some space or choose a different location."))
             return
         }
         stopReason = nil
         let url = FileNaming.freeVideoURL(in: folder, baseName: FileNaming.baseName(title: title, date: Date()))
         activity = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .idleSystemSleepDisabled, .idleDisplaySleepDisabled], reason: "VHS-Aufnahme läuft")
+            options: [.userInitiated, .idleSystemSleepDisabled, .idleDisplaySleepDisabled], reason: "Recording a VHS tape")
         engine.startRecording(to: url, settings: settings)
         recordingURL = url
         recordingTitle = title
@@ -245,11 +257,11 @@ final class AppModel: ObservableObject {
         if Date().timeIntervalSince(lastSpaceCheck) > 5 { refreshFreeSpace() }
         guard fresh.isRecording, !isStopping else { return }
         if stopAfterMinutes > 0, fresh.duration >= Double(stopAfterMinutes * 60) {
-            stopRecording(reason: "Die eingestellte Zeit von \(stopAfterMinutes) Minuten ist erreicht.")
+            stopRecording(reason: String(localized: "The time limit of \(stopAfterMinutes) minutes has been reached."))
         } else if stopWhenIdle, fresh.idleSeconds >= Self.idleLimit {
-            stopRecording(reason: "Fünf Minuten lang kam weder Bild noch Ton. Die Kassette ist vermutlich zu Ende.")
+            stopRecording(reason: String(localized: "There was no picture and no sound for five minutes. The tape has probably ended."))
         } else if let freeSpace, freeSpace < Self.minimumFreeSpace {
-            stopRecording(reason: "Der Speicherplatz ist fast aufgebraucht.")
+            stopRecording(reason: String(localized: "The disk is almost full."))
         }
     }
 
@@ -261,24 +273,24 @@ final class AppModel: ObservableObject {
             if title == recordingTitle { title = "" }
             recordingEnded()
             library.refresh(folder: folder, recording: nil)
-            let text = [stopReason, losses.summary.map { "\($0) Sieh dir die Datei an und nimm die Kassette bei Bedarf noch einmal auf." }]
+            let text = [stopReason, losses.summary.map { String(localized: "\($0) Check the file and record the tape again if necessary.") }]
                 .compactMap { $0 }.joined(separator: "\n\n")
-            if !text.isEmpty { notice = Notice(title: "Aufnahme beendet und gespeichert", text: text) }
+            if !text.isEmpty { notice = Notice(title: String(localized: "Recording finished and saved"), text: text) }
             stopReason = nil
         case .failed(let text):
             recordingEnded()
-            notice = Notice(title: "Es gab ein Problem", text: text)
+            notice = Notice(title: String(localized: "Something went wrong"), text: text)
         case .problem(let text):
-            notice = Notice(title: "Es gab ein Problem", text: text)
+            notice = Notice(title: String(localized: "Something went wrong"), text: text)
         case .connectionLost(let text):
-            notice = Notice(title: "Es gab ein Problem", text: "\(text)\n\nDie App versucht, sich neu zu verbinden.")
+            notice = Notice(title: String(localized: "Something went wrong"), text: String(localized: "\(text)\n\nTrying to reconnect."))
             reconnect()
         case .deviceLost(let name):
             // Auch bei kurzem Wackelkontakt, nach dem dasselbe Gerät sofort wieder da ist.
             reconnect()
             notice = Notice(
-                title: "Gerät getrennt",
-                text: "„\(name)“ ist nicht mehr verbunden. Eine laufende Aufnahme wurde bis hierhin gespeichert.")
+                title: String(localized: "Device disconnected"),
+                text: String(localized: "“\(name)” is no longer connected. If a recording was running, it has been saved up to this point."))
         case .bordersDetected(let found):
             guard isDetectingBorders else { return }
             isDetectingBorders = false
@@ -286,9 +298,9 @@ final class AppModel: ObservableObject {
             guard !status.isRecording else { return }
             if let found {
                 crop = found
-                if found == .none { notice = Notice(title: "Keine schwarzen Ränder gefunden", text: "Du kannst die Werte trotzdem von Hand einstellen.") }
+                if found == .none { notice = Notice(title: String(localized: "No black borders found"), text: String(localized: "You can still set the values by hand.")) }
             } else {
-                notice = Notice(title: "Das Bild ist zu dunkel", text: "Spiele eine helle Szene ab und versuche es noch einmal.")
+                notice = Notice(title: String(localized: "The picture is too dark"), text: String(localized: "Play a bright scene and try again."))
             }
         case .devicesChanged:
             refreshDevices()
@@ -326,7 +338,7 @@ final class AppModel: ObservableObject {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.directoryURL = folder
-        panel.prompt = "Auswählen"
+        panel.prompt = String(localized: "Choose")
         if panel.runModal() == .OK, let url = panel.url { folder = url }
     }
 }

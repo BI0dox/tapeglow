@@ -1,52 +1,78 @@
 import SwiftUI
 import VHSKern
 
-struct LibraryView: View {
-    @ObservedObject var model: AppModel
+/// Seitenleiste: oben die neue Aufnahme, darunter alle fertigen.
+/// Das Modell wird nicht beobachtet, damit nicht jeder Pegelausschlag die Liste neu aufbaut.
+struct SidebarView: View {
+    enum Item: Hashable { case capture, recording(URL) }
+
+    let model: AppModel
     @ObservedObject var library: LibraryModel
+    let page: AppModel.Page
+    /// Sekunden seit Beginn der laufenden Aufnahme.
+    let recordingTime: Int?
 
     var body: some View {
-        Group {
-            if library.recordings.isEmpty {
-                VStack(spacing: 8) {
-                    Text("Noch keine Aufnahmen").font(.title2)
-                    Text("Fertige Aufnahmen aus dem Ordner „\(model.folder.lastPathComponent)“ erscheinen hier.")
-                        .foregroundStyle(.secondary)
+        List(selection: selection) {
+            Label("New Recording", systemImage: "record.circle")
+                .badge(recordingTime.map { Text(Format.time(Double($0))).monospacedDigit() })
+                .tag(Item.capture)
+            Section("My Recordings") {
+                ForEach(library.visibleRecordings) { recording in
+                    RecordingRow(
+                        recording: recording, title: library.title(of: recording),
+                        year: library.info(for: recording).year,
+                        thumbnail: library.thumbnails[recording.url],
+                        duration: library.durations[recording.url])
+                        .tag(Item.recording(recording.url))
+                        // Während eine Kopie entsteht, bleibt ihre Aufnahme gewählt.
+                        .selectionDisabled(library.isExporting && recording.url != library.selection)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                HStack(spacing: 0) {
-                    VStack(spacing: 0) {
-                        TextField("Suchen", text: $library.search, prompt: Text("Titel, Jahr, Person …"))
-                            .textFieldStyle(.roundedBorder)
-                            .padding(8)
-                        List(library.visibleRecordings, selection: $library.selection) { recording in
-                            RecordingRow(
-                                recording: recording, title: library.title(of: recording),
-                                year: library.info(for: recording).year,
-                                thumbnail: library.thumbnails[recording.url],
-                                duration: library.durations[recording.url])
-                        }
-                        .overlay {
-                            if library.visibleRecordings.isEmpty {
-                                Text("Nichts gefunden").foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .frame(width: 260)
-                    .disabled(library.isExporting)
-                    Divider()
-                    if let recording = library.selected {
-                        DetailView(library: library, recording: recording, isRecording: model.status.isRecording)
-                    } else {
-                        Text("Wähle links eine Aufnahme.")
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+                if library.visibleRecordings.isEmpty {
+                    Text(library.recordings.isEmpty ? "No recordings yet" : "Nothing found")
+                        .foregroundStyle(.secondary)
+                        .selectionDisabled()
                 }
             }
         }
-        .onAppear { library.refresh(folder: model.folder, recording: model.recordingURL) }
+        .listStyle(.sidebar)
+        .searchable(text: $library.search, placement: .sidebar, prompt: "Title, year, person …")
+        .onAppear(perform: refresh)
+        .onChange(of: page) { refresh() }
+        .onReceive(model.$folder.dropFirst().receive(on: RunLoop.main)) { _ in refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    private var selection: Binding<Item?> {
+        Binding {
+            page == .capture ? .capture : library.selection.map(Item.recording)
+        } set: { item in
+            switch item {
+            case .capture: model.page = .capture
+            case .recording(let url):
+                library.selection = url
+                model.page = .library
+            case nil: break
+            }
+        }
+    }
+
+    private func refresh() { library.refresh(folder: model.folder, recording: model.recordingURL) }
+}
+
+struct LibraryDetail: View {
+    @ObservedObject var library: LibraryModel
+    let isRecording: Bool
+
+    var body: some View {
+        if let recording = library.selected {
+            DetailView(library: library, recording: recording, isRecording: isRecording)
+        } else {
+            ContentUnavailableView(
+                "No recording selected", systemImage: "film.stack",
+                description: Text("Choose a recording on the left."))
+                .navigationTitle("My Recordings")
+        }
     }
 }
 
@@ -63,11 +89,11 @@ struct RecordingRow: View {
                 Color.black
                 if let thumbnail { Image(decorative: thumbnail, scale: 1).resizable().scaledToFit() }
             }
-            .frame(width: 64, height: 48)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .frame(width: 56, height: 42)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).lineLimit(2)
-                Text([year.map(String.init), duration.map(Format.time), Format.bytes(recording.size)].compactMap { $0 }.joined(separator: ", "))
+                Text([year.map(String.init), duration.map(Format.time)].compactMap { $0 }.joined(separator: ", "))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -84,37 +110,14 @@ struct EnhanceView: View {
     var body: some View {
         VStack(spacing: 0) {
             ComparisonView(comparison: library.comparison)
-            HStack {
-                Text("Stelle im Film").font(.caption)
-                Slider(value: $library.position, in: 0...0.98) { editing in
-                    if !editing { library.updateComparison() }
-                }
-                if !library.omitted.isEmpty {
-                    Button("Was wegfällt (\(library.omitted.count))") { showsOmitted = true }
-                        .popover(isPresented: $showsOmitted, arrowEdge: .bottom) { omittedList }
-                }
-                Button("Abspielen") { NSWorkspace.shared.open(recording.url) }
-                Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([recording.url]) }
-            }
-            .padding(12)
-            Divider()
-            Form {
-                Picker("Bild auffrischen", selection: $library.strength) {
-                    ForEach(EnhancementStrength.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                Toggle("Leeren Anfang und Schluss entfernen", isOn: $library.trims)
-                    .disabled(library.splits)
-                if let count = library.analysis?.segments.count, count > 1 {
-                    Toggle("In \(count) einzelne Filme aufteilen", isOn: $library.splits)
-                }
-                Toggle("Leisen Ton anheben", isOn: $library.raisesVolume)
-            }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .frame(height: 210)
-            .disabled(library.isExporting)
-            footer.padding(12)
+            positionBar
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+        }
+        .background(.black, ignoresSafeAreaEdges: [.horizontal, .bottom])
+        .environment(\.colorScheme, .dark)
+        .inspector(isPresented: .constant(true)) {
+            options.inspectorColumnWidth(min: 290, ideal: 320, max: 400)
         }
         // Die Auswertung liest die ganze Datei und soll keine laufende Aufnahme stören.
         .task(id: "\(recording.url.path)\(recording.date)\(isRecording)") {
@@ -122,17 +125,65 @@ struct EnhanceView: View {
         }
     }
 
+    private var positionBar: some View {
+        HStack(spacing: 12) {
+            Text("Position in film")
+            Slider(value: $library.position, in: 0...0.98) { editing in
+                if !editing { library.updateComparison() }
+            }
+            .accessibilityLabel("Position in film")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .floatingBar()
+    }
+
+    private var options: some View {
+        VStack(spacing: 0) {
+            optionsForm
+            footer.padding(20)
+        }
+    }
+
+    private var optionsForm: some View {
+        Form {
+            Section("Refresh picture") {
+                Picker("Refresh picture", selection: $library.strength) {
+                    ForEach(EnhancementStrength.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            Section("Length") {
+                Toggle("Remove empty start and end", isOn: $library.trims)
+                    .disabled(library.splits)
+                if let count = library.analysis?.segments.count, count > 1 {
+                    Toggle("Split into \(count) separate films", isOn: $library.splits)
+                }
+                if !library.omitted.isEmpty {
+                    Button("What gets left out (\(library.omitted.count))") { showsOmitted = true }
+                        .popover(isPresented: $showsOmitted, arrowEdge: .leading) { omittedList }
+                }
+            }
+            Section("Sound") {
+                Toggle("Boost quiet sound", isOn: $library.raisesVolume)
+            }
+        }
+        .formStyle(.grouped)
+        .disabled(library.isExporting)
+    }
+
     private var omittedList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Diese Stellen fehlen in der Kopie").font(.headline)
-            Text("Sieh nach, ob dort wirklich nichts zu sehen ist. Stumme Texttafeln können wie leere Stellen wirken.")
+            Text("These parts are left out of the copy").font(.headline)
+            Text("Make sure there is really nothing to see there. Silent title cards can look like empty parts.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 ForEach(library.omitted, id: \.lowerBound) { range in
                     HStack {
-                        Text("\(Format.time(range.lowerBound)) bis \(Format.time(range.upperBound))").monospacedDigit()
+                        Text("\(Format.time(range.lowerBound)) to \(Format.time(range.upperBound))").monospacedDigit()
                         Spacer()
-                        Button("Zeigen") { library.show(range) }
+                        Button("Show") { library.show(range) }
                     }
                 }
             }
@@ -142,34 +193,37 @@ struct EnhanceView: View {
         .padding()
     }
 
-    @ViewBuilder private var footer: some View {
-        HStack(spacing: 12) {
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 10) {
             if let progress = library.exportProgress {
-                ProgressView(value: progress) { Text("Kopie wird erstellt, \(Int(progress * 100)) %").font(.caption) }
-                Button("Abbrechen", action: library.cancelExport)
+                ProgressView(value: progress) { Text("Creating the copy, \(Format.percent(progress))") }
+                Button(action: library.cancelExport) { Text("Cancel").frame(maxWidth: .infinity) }
             } else if isRecording {
-                Text("Verbessern geht wieder, sobald die Aufnahme fertig ist.").foregroundStyle(.secondary)
-                Spacer()
+                Text("You can enhance again once the recording is finished.").foregroundStyle(.secondary)
             } else if let progress = library.analysisProgress {
-                ProgressView(value: progress) { Text("Aufnahme wird geprüft").font(.caption) }
+                ProgressView(value: progress) { Text("Checking the recording") }
             } else {
-                Text(status).font(.callout).foregroundStyle(.secondary)
-                Spacer()
+                Text(status).foregroundStyle(.secondary)
                 if !library.results.isEmpty {
-                    Button("Neue Dateien zeigen") { NSWorkspace.shared.activateFileViewerSelecting(library.results) }
+                    Button { NSWorkspace.shared.activateFileViewerSelecting(library.results) } label: {
+                        Text("Show New Files").frame(maxWidth: .infinity)
+                    }
                 }
-                Button("Verbesserte Kopie erstellen", action: library.export)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(library.analysis == nil)
+                Button(action: library.export) {
+                    Text("Create Enhanced Copy").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(library.analysis == nil)
             }
         }
-        .frame(height: 36)
+        .controlSize(.large)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var status: String {
         if let message = library.message { return message }
-        if !library.results.isEmpty { return "Fertig. Das Original ist unverändert." }
-        return "Das Original bleibt unverändert."
+        if !library.results.isEmpty { return String(localized: "Done. The original is unchanged.") }
+        return String(localized: "The original stays unchanged.")
     }
 }
 
@@ -188,12 +242,14 @@ struct ComparisonView: View {
                         picture(comparison.after, proxy.size)
                         picture(comparison.before, proxy.size)
                             .mask(alignment: .leading) { Rectangle().frame(width: proxy.size.width * split) }
-                        Rectangle().fill(.white).frame(width: 2).offset(x: proxy.size.width * split - 1)
+                        Rectangle().fill(.white).frame(width: 2)
+                            .overlay { handle }
+                            .offset(x: proxy.size.width * split - 1)
                         VStack {
                             HStack {
-                                label("Vorher")
+                                label("Before")
                                 Spacer()
-                                label("Nachher")
+                                label("After")
                             }
                             Spacer()
                         }
@@ -210,14 +266,24 @@ struct ComparisonView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityLabel("Vergleich vorher und nachher")
+        .accessibilityLabel("Before and after comparison")
     }
 
     private func picture(_ image: CGImage, _ size: CGSize) -> some View {
         Image(decorative: image, scale: 1).resizable().frame(width: size.width, height: size.height)
     }
 
-    private func label(_ text: String) -> some View {
+    private var handle: some View {
+        Image(systemName: "chevron.left.chevron.right")
+            .font(.caption.bold())
+            .foregroundStyle(.black)
+            .frame(width: 28, height: 28)
+            .background(.white, in: Circle())
+            .fixedSize()
+            .accessibilityHidden(true)
+    }
+
+    private func label(_ text: LocalizedStringKey) -> some View {
         Text(text).font(.caption).foregroundStyle(.white)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(.black.opacity(0.6), in: Capsule())

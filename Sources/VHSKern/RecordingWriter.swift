@@ -7,9 +7,9 @@ public enum RecordingError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .noPicture: "Der Grabber hat kein Bild geliefert. Es wurde nichts gespeichert."
-        case .noAudio: "Vom gewählten Tongerät kommt kein Ton. Bitte Tongerät prüfen und neu starten."
-        case .writeFailed(let reason): "Die Videodatei konnte nicht geschrieben werden: \(reason)"
+        case .noPicture: String(localized: "The grabber delivered no picture. Nothing was saved.")
+        case .noAudio: String(localized: "The selected sound device delivers no sound. Please check it and start again.")
+        case .writeFailed(let reason): String(localized: "The video file could not be written: \(reason)")
         }
     }
 }
@@ -60,7 +60,7 @@ public final class RecordingWriter {
         var compression: [String: Any] = [
             AVVideoAverageBitRateKey: settings.videoBitRate(width: width, height: height),
             AVVideoMaxKeyFrameIntervalDurationKey: 2,
-            AVVideoExpectedSourceFrameRateKey: settings.deinterlace ? 50 : 25,
+            AVVideoExpectedSourceFrameRateKey: Int((settings.standard.frameRate * (settings.deinterlace ? 2 : 1)).rounded()),
             AVVideoPixelAspectRatioKey: [
                 AVVideoPixelAspectRatioHorizontalSpacingKey: pixel.horizontal,
                 AVVideoPixelAspectRatioVerticalSpacingKey: pixel.vertical,
@@ -97,7 +97,7 @@ public final class RecordingWriter {
         }
 
         guard writer.startWriting() else {
-            throw RecordingError.writeFailed(writer.error?.localizedDescription ?? "unbekannter Fehler")
+            throw RecordingError.writeFailed(writer.error?.localizedDescription ?? String(localized: "unknown error"))
         }
     }
 
@@ -202,12 +202,12 @@ public final class RecordingWriter {
         audioInput?.markAsFinished()
         await writer.finishWriting()
         guard writer.status == .completed else {
-            throw RecordingError.writeFailed(writer.error?.localizedDescription ?? "unbekannter Fehler")
+            throw RecordingError.writeFailed(writer.error?.localizedDescription ?? String(localized: "unknown error"))
         }
     }
 
     private func halfFrameDuration(at time: CMTime) -> CMTime {
-        let fallback = CMTime(value: 1, timescale: 50)
+        let fallback = CMTimeMultiplyByRatio(settings.standard.frameDuration, multiplier: 1, divisor: 2)
         guard previousFrameTime.isNumeric else { return fallback }
         let half = CMTimeMultiplyByRatio(CMTimeSubtract(time, previousFrameTime), multiplier: 1, divisor: 2)
         // Nach einem Aussetzer wäre der Abstand zu groß.
@@ -248,7 +248,7 @@ public final class RecordingWriter {
 
     private func checkStatus() throws {
         guard writer.status == .writing else {
-            throw RecordingError.writeFailed(writer.error?.localizedDescription ?? "Aufnahme ist nicht aktiv")
+            throw RecordingError.writeFailed(writer.error?.localizedDescription ?? String(localized: "recording is not active"))
         }
     }
 }

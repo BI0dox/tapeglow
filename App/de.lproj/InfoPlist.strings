@@ -1,0 +1,4 @@
+/* German texts for the permission prompts of macOS. The English ones are in App/Info.plist. */
+"NSCameraUsageDescription" = "macOS behandelt den Video-Grabber wie eine Kamera. Ohne Freigabe kommt kein Bild vom Videorekorder an.";
+"NSMicrophoneUsageDescription" = "macOS behandelt den Ton des Video-Grabbers wie ein Mikrofon. Ohne Freigabe werden Kassetten ohne Ton aufgenommen.";
+"NSPhotoLibraryAddUsageDescription" = "Damit kann die App fertige Videos in Apple Fotos ablegen. Sie sieht deine vorhandenen Fotos nicht.";

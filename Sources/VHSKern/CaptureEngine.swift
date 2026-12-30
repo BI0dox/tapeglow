@@ -35,11 +35,14 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         /// Hinweis in Worten; nil, wenn nichts Hörbares oder Sichtbares fehlt.
         public var summary: String? {
             var parts: [String] = []
-            if frames >= 5 { parts.append("\(frames) Bilder") }
+            if frames >= 5 { parts.append(String(localized: "\(frames) frames")) }
             if audioSeconds >= 0.1 {
-                parts.append(String(format: "%.1f Sekunden Ton", locale: Locale(identifier: "de_DE"), audioSeconds))
+                let seconds = audioSeconds.formatted(.number.precision(.fractionLength(1)).locale(.app))
+                parts.append(String(localized: "\(seconds) seconds of sound"))
             }
-            return parts.isEmpty ? nil : "Unterwegs sind \(parts.joined(separator: " und ")) verloren gegangen."
+            guard !parts.isEmpty else { return nil }
+            let list = parts.formatted(.list(type: .and).locale(.app))
+            return String(localized: "\(list) were lost along the way.")
         }
     }
 
@@ -175,12 +178,14 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
 
     // MARK: Vorschau
 
-    /// - Parameter formatIndex: Index aus `formats(ofDevice:)`; nil wählt das beste PAL-Format.
-    public func configure(videoID: String?, audioID: String?, formatIndex: Int?) {
-        sessionQueue.async { self.configureNow(videoID: videoID, audioID: audioID, formatIndex: formatIndex) }
+    /// - Parameter formatIndex: Index aus `formats(ofDevice:)`; nil wählt das beste Format für `standard`.
+    public func configure(videoID: String?, audioID: String?, formatIndex: Int?, standard: TapeStandard) {
+        sessionQueue.async {
+            self.configureNow(videoID: videoID, audioID: audioID, formatIndex: formatIndex, standard: standard)
+        }
     }
 
-    private func configureNow(videoID: String?, audioID: String?, formatIndex: Int?) {
+    private func configureNow(videoID: String?, audioID: String?, formatIndex: Int?, standard: TapeStandard) {
         if session.isRunning { session.stopRunning() }
         session.beginConfiguration()
         session.inputs.forEach(session.removeInput)
@@ -227,7 +232,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
                     if session.canAddOutput(audioOutput) { session.addOutput(audioOutput) }
                     if session.canAddOutput(previewAudio) { session.addOutput(previewAudio) }
                 } else {
-                    emit(.problem("Das Tongerät „\(audioDevice.localizedName)“ lässt sich nicht öffnen. Wähle unter „Ton“ ein anderes Gerät oder „Ohne Ton“."))
+                    emit(.problem(String(localized: "The sound device “\(audioDevice.localizedName)” can’t be opened. Choose another device or “Without sound” under “Sound”.")))
                 }
             }
 
@@ -235,11 +240,11 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
             try device.lockForConfiguration()
             let formats = Self.captureFormats(device)
             let wanted = formatIndex.flatMap { index in formats.first { $0.index == index } }
-                ?? CaptureFormat.preferred(from: formats)
-            if let wanted { Self.apply(wanted, to: device) }
+                ?? CaptureFormat.preferred(from: formats, for: standard)
+            if let wanted { Self.apply(wanted, standard: standard, to: device) }
         } catch {
             session.commitConfiguration()
-            emit(.problem("„\(device.localizedName)“ lässt sich nicht öffnen: \(error.localizedDescription)"))
+            emit(.problem(String(localized: "“\(device.localizedName)” can’t be opened: \(error.localizedDescription)")))
             return
         }
 
@@ -255,15 +260,15 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         lock.unlock()
     }
 
-    private static func apply(_ wanted: CaptureFormat, to device: AVCaptureDevice) {
+    private static func apply(_ wanted: CaptureFormat, standard: TapeStandard, to device: AVCaptureDevice) {
         let format = device.formats[wanted.index]
         device.activeFormat = format
-        guard let range = format.videoSupportedFrameRateRanges.first(where: {
-            $0.minFrameRate <= 25.01 && $0.maxFrameRate >= 24.99
-        }) else { return }
-        // Bei festen Bildraten nur den exakten Wert des Geräts setzen; andere lösen eine Ausnahme aus.
-        let fixed = range.maxFrameRate - range.minFrameRate < 0.1
-        let duration = fixed ? range.minFrameDuration : CMTime(value: 1, timescale: 25)
+        let ranges = format.videoSupportedFrameRateRanges.map {
+            TapeStandard.RateRange(
+                rates: $0.minFrameRate...max($0.minFrameRate, $0.maxFrameRate),
+                shortest: $0.minFrameDuration, longest: $0.maxFrameDuration)
+        }
+        guard let duration = standard.frameDuration(in: ranges) else { return }
         device.activeVideoMinFrameDuration = duration
         device.activeVideoMaxFrameDuration = duration
     }
@@ -365,7 +370,8 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         let error = note.userInfo?[AVCaptureSessionErrorKey] as? Error
         stopRecording()
         updateStatus { $0.isRunning = false }
-        emit(.connectionLost("Die Verbindung zum Grabber ist abgebrochen: \(error?.localizedDescription ?? "unbekannter Fehler")"))
+        let reason = error?.localizedDescription ?? String(localized: "unknown error")
+        emit(.connectionLost(String(localized: "The connection to the grabber was lost: \(reason)")))
     }
 }
 

@@ -44,6 +44,48 @@ final class RecordingTests: XCTestCase {
         XCTAssertEqual(frames, 200)
     }
 
+    func testNTSCKeepsRateAndProportionsUpToThePhoneVersion() async throws {
+        let picture = try pixelBuffer(width: 720, height: 480) { x, y -> UInt8 in
+            let value: Int = 16 + (x + y) % 200
+            return UInt8(value)
+        }
+        func sample(_ frame: Int) throws -> CMSampleBuffer {
+            var format: CMVideoFormatDescription?
+            CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: picture, formatDescriptionOut: &format)
+            var timing = CMSampleTimingInfo(
+                duration: TapeStandard.ntsc.frameDuration,
+                presentationTimeStamp: CMTime(value: CMTimeValue(frame * 1001), timescale: 30_000), decodeTimeStamp: .invalid)
+            var sample: CMSampleBuffer?
+            CMSampleBufferCreateReadyWithImageBuffer(
+                allocator: nil, imageBuffer: picture, formatDescription: try XCTUnwrap(format), sampleTiming: &timing,
+                sampleBufferOut: &sample)
+            return try XCTUnwrap(sample)
+        }
+        let url = folder.appendingPathComponent("ntsc.mp4")
+        let format = try XCTUnwrap(CMSampleBufferGetFormatDescription(sample(0)))
+        let writer = try RecordingWriter(
+            url: url, videoFormat: format, audioFormat: nil,
+            settings: RecordingSettings(deinterlace: true, standard: .ntsc))
+        for frame in 0..<60 {
+            try writer.appendVideo(sample(frame))
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        XCTAssertEqual(writer.droppedFrames, 0)
+        try await writer.finish()
+
+        let phone = folder.appendingPathComponent("phone.mp4")
+        try await RecordingExporter.export(url, range: 0...2, options: ExportOptions(isCompact: true), to: phone)
+        for file in [url, phone] {
+            let asset = AVURLAsset(url: file)
+            let tracks = try await asset.loadTracks(withMediaType: .video)
+            let track = try XCTUnwrap(tracks.first)
+            let rate = try await track.load(.nominalFrameRate)
+            XCTAssertEqual(rate, 59.94, accuracy: 0.5)
+            let size = try await track.load(.naturalSize)
+            XCTAssertEqual(size.width / size.height, 4.0 / 3, accuracy: 0.01)
+        }
+    }
+
     func testCropKeepsProportions() async throws {
         let crop = CropMargins(left: 16, top: 4, right: 24, bottom: 12)
         for deinterlace in [false, true] {

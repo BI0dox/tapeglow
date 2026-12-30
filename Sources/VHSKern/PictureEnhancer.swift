@@ -7,9 +7,9 @@ public enum EnhancementStrength: String, CaseIterable, Identifiable, Sendable {
 
     public var label: String {
         switch self {
-        case .off: "Aus"
-        case .gentle: "Dezent"
-        case .strong: "Kräftig"
+        case .off: String(localized: "Off")
+        case .gentle: String(localized: "Subtle")
+        case .strong: String(localized: "Strong")
         }
     }
 

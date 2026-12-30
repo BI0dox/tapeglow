@@ -1,0 +1,33 @@
+#!/bin/bash
+# Fotografiert die App mit Beispieldaten: scripts/bilder.sh Zielordner
+# Nur ein echtes Fenster zeigt Symbolleiste und Glas so, wie macOS sie zeichnet.
+set -euo pipefail
+target="$(mkdir -p "$1" && cd "$1" && pwd)"
+cd "$(dirname "$0")/.."
+
+scripts/build-app.sh --demo
+app="build/Tapeglow Demo.app"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+shoot() { # Zustand, Dateiname, Sprache
+    local state="$1" name="$2" language="${3:-en}"
+    rm -f "$work/fenster"
+    VHS_DEMO="$state" VHS_DEMO_FENSTER="$work/fenster" "$app/Contents/MacOS/VHSDigitalisierer" -AppleLanguages "($language)" &
+    local pid=$!
+    for _ in $(seq 80); do [[ -s "$work/fenster" ]] && break; sleep 0.5; done
+    [[ -s "$work/fenster" ]] || { echo "Kein Fenster für $state"; kill $pid; return 1; }
+    screencapture -x -o "-l$(cat "$work/fenster")" "$target/$name.png"
+    kill $pid
+    wait $pid 2>/dev/null || true
+}
+
+# Every view in several window sizes; fails if the app crashes along the way.
+VHS_DEMO_PROBE=1 shoot ohne-geraet fenstergroessen
+
+for state in ohne-geraet aufnahme raender verbessern infos teilen; do shoot "$state" "$state"; done
+shoot aufnahme aufnahme-deutsch de
+shoot infos infos-deutsch de
+export VHS_DEMO_DUNKEL=1
+shoot aufnahme aufnahme-dunkel
+shoot infos infos-dunkel

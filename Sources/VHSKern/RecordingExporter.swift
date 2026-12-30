@@ -279,7 +279,7 @@ public enum RecordingExporter {
             if let enhancer {
                 var created: CVPixelBuffer?
                 if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &created) }
-                guard let created else { throw RecordingError.writeFailed("zu wenig Arbeitsspeicher") }
+                guard let created else { throw RecordingError.writeFailed(String(localized: "not enough memory")) }
                 enhancer.process(image, into: created)
                 frame = created
             }
@@ -300,7 +300,7 @@ public enum RecordingExporter {
         }
 
         private var failure: RecordingError {
-            .writeFailed(writer.error?.localizedDescription ?? "unbekannter Fehler")
+            .writeFailed(writer.error?.localizedDescription ?? String(localized: "unknown error"))
         }
     }
 }

@@ -78,7 +78,7 @@ final class RegressionTests: XCTestCase {
         XCTAssertNil(CaptureEngine.Losses(frames: 2, audioSeconds: 0.02).summary)
         XCTAssertEqual(
             CaptureEngine.Losses(frames: 12, audioSeconds: 1.5).summary,
-            "Unterwegs sind 12 Bilder und 1,5 Sekunden Ton verloren gegangen.")
+            "12 frames and 1.5 seconds of sound were lost along the way.")
     }
 
     func testPhoneVersionOfOtherRecording() async throws {
@@ -101,7 +101,7 @@ final class RegressionTests: XCTestCase {
         XCTAssertEqual(library.selected?.name, "B")
         XCTAssertNil(library.phoneVersion)
         library.selection = library.recordings.first { $0.name == "A" }?.url
-        XCTAssertEqual(library.phoneVersion?.lastPathComponent, "A – fürs Handy.mp4")
+        XCTAssertEqual(library.phoneVersion?.lastPathComponent, "A – for phone.mp4")
     }
 
     func testSoundAfterGap() async throws {

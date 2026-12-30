@@ -13,6 +13,8 @@ struct Recording: Identifiable, Hashable {
 
 @MainActor
 final class LibraryModel: ObservableObject {
+    enum Page { case info, enhance, share }
+
     struct Comparison {
         let before: CGImage
         let after: CGImage
@@ -24,6 +26,8 @@ final class LibraryModel: ObservableObject {
     @Published var selection: URL? { didSet { if selection != oldValue { selectionChanged() } } }
 
     @Published var search = ""
+    /// Gewählter Bereich in der Ansicht einer Aufnahme.
+    @Published var page = Page.info
     @Published var infos: [URL: RecordingInfo] = [:]
     @Published var cover: NSImage?
     /// Handy-Version je Aufnahme, solange die App läuft.
@@ -87,7 +91,7 @@ final class LibraryModel: ObservableObject {
         do {
             try store(for: recording.url).save(info, for: recording.url)
         } catch {
-            message = "Die Angaben konnten nicht gespeichert werden: \(error.localizedDescription)"
+            message = String(localized: "The details could not be saved: \(error.localizedDescription)")
         }
     }
 
@@ -96,7 +100,7 @@ final class LibraryModel: ObservableObject {
             try store(for: recording.url).setCover(from: image, for: recording.url)
             message = nil
         } catch {
-            message = "Das Foto lässt sich nicht verwenden: \(error.localizedDescription)"
+            message = String(localized: "This photo can’t be used: \(error.localizedDescription)")
         }
         loadCover()
     }
@@ -105,7 +109,7 @@ final class LibraryModel: ObservableObject {
         do {
             try store(for: recording.url).removeCover(for: recording.url)
         } catch {
-            message = "Das Foto konnte nicht entfernt werden: \(error.localizedDescription)"
+            message = String(localized: "The photo could not be removed: \(error.localizedDescription)")
         }
         loadCover()
     }
@@ -113,7 +117,7 @@ final class LibraryModel: ObservableObject {
     func chooseCover(for recording: Recording) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
-        panel.prompt = "Auswählen"
+        panel.prompt = String(localized: "Choose")
         if panel.runModal() == .OK, let url = panel.url { setCover(from: url, for: recording) }
     }
 
@@ -130,7 +134,7 @@ final class LibraryModel: ObservableObject {
         phoneVersions[recording.url] = nil
         run(recording, parts: [0...duration], size: ExportOptions.compactSize(ofSeconds: duration),
             options: ExportOptions(isCompact: true, title: title(of: recording), date: info.date())
-        ) { _ in "fürs Handy" } completion: { [weak self] in self?.phoneVersions[recording.url] = $0.first }
+        ) { _ in String(localized: "for phone") } completion: { [weak self] in self?.phoneVersions[recording.url] = $0.first }
     }
 
     func addToPhotos() {
@@ -141,9 +145,9 @@ final class LibraryModel: ObservableObject {
         Task {
             do {
                 try await PhotosLibrary.add(recording.url, date: date)
-                message = "„\(title(of: recording))“ liegt jetzt in Fotos."
+                message = String(localized: "“\(title(of: recording))” is now in Photos.")
             } catch {
-                message = "Das hat nicht geklappt: \(error.localizedDescription)"
+                message = String(localized: "That didn’t work: \(error.localizedDescription)")
             }
             isAddingToPhotos = false
         }
@@ -244,7 +248,7 @@ final class LibraryModel: ObservableObject {
             } catch {
                 guard !Task.isCancelled, selection == url else { return }
                 analysisProgress = nil
-                message = "Die Aufnahme lässt sich nicht lesen: \(error.localizedDescription)"
+                message = String(localized: "The recording can’t be read: \(error.localizedDescription)")
             }
         }
     }
@@ -302,7 +306,7 @@ final class LibraryModel: ObservableObject {
             strength: strength, tones: analysis.tones, gain: raisesVolume ? analysis.gain : 1,
             title: title(of: recording), date: info(for: recording).date())
         run(recording, parts: parts, size: recording.size, options: options) { index in
-            parts.count > 1 ? "Teil \(index + 1)" : "verbessert"
+            parts.count > 1 ? String(localized: "Part \(index + 1)") : String(localized: "enhanced")
         } completion: { [weak self] in
             if self?.selection == recording.url { self?.results = $0 }
         }
@@ -317,7 +321,7 @@ final class LibraryModel: ObservableObject {
         let free = (try? URL(fileURLWithPath: folder.path).resourceValues(forKeys: [.volumeAvailableCapacityKey]))?
             .volumeAvailableCapacity
         if let free, Int64(free) < size + AppModel.minimumFreeSpace {
-            message = "Für die Kopie ist nicht genug Speicherplatz frei."
+            message = String(localized: "There is not enough free space for the copy.")
             return
         }
 
@@ -325,7 +329,7 @@ final class LibraryModel: ObservableObject {
         results = []
         message = nil
         let activity = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .idleSystemSleepDisabled], reason: "Verbesserte Kopie wird erstellt")
+            options: [.userInitiated, .idleSystemSleepDisabled], reason: "Creating an enhanced copy")
         exportTask = Task {
             let total = parts.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
             var done = 0.0
@@ -347,9 +351,9 @@ final class LibraryModel: ObservableObject {
                     done += length
                 }
             } catch is CancellationError {
-                report("Abgebrochen. Das Original ist unverändert.", for: recording)
+                report(String(localized: "Canceled. The original is unchanged."), for: recording)
             } catch {
-                report("Die Kopie konnte nicht erstellt werden: \(error.localizedDescription)", for: recording)
+                report(String(localized: "The copy could not be created: \(error.localizedDescription)"), for: recording)
             }
             ProcessInfo.processInfo.endActivity(activity)
             currentTarget = nil
@@ -362,7 +366,7 @@ final class LibraryModel: ObservableObject {
 
     /// Nennt die Aufnahme beim Namen, wenn inzwischen eine andere gewählt ist.
     private func report(_ text: String, for recording: Recording) {
-        message = selection == recording.url ? text : "„\(title(of: recording))“: \(text)"
+        message = selection == recording.url ? text : String(localized: "“\(title(of: recording))”: \(text)")
     }
 
     func cancelExport() { exportTask?.cancel() }
