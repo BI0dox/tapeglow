@@ -16,7 +16,8 @@ struct ContentView: View {
             case .library: LibraryDetail(library: model.library, isRecording: model.status.isRecording)
             }
         }
-        .frame(minWidth: 1000, minHeight: 640)
+        // No minimum size here: with an inspector the layout of macOS 27 then never settles, and the app
+        // crashes on launch. The columns keep the window wide enough. scripts/bilder.sh checks this.
         .alert(item: $model.notice) { notice in
             Alert(title: Text(notice.title), message: Text(notice.text), dismissButton: .default(Text("OK")))
         }
@@ -27,30 +28,28 @@ struct CaptureView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        // No safeAreaInset here: together with the inspector and the minimum window size it sends
-        // the layout of macOS 27 into an endless loop, and the app crashes.
         VStack(spacing: 0) {
             picture
             RecordingBar(model: model)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
-            .background(.black)
-            // Auf dem schwarzen Grund des Videobilds sind helle Schrift und dunkles Glas gut lesbar.
-            .environment(\.colorScheme, .dark)
-            .navigationTitle("New Recording")
-            .inspector(isPresented: $model.showsSettings) {
-                SettingsPanel(model: model)
-                    .inspectorColumnWidth(min: 290, ideal: 320, max: 400)
-            }
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { model.showsSettings.toggle() } label: {
-                        Label("Settings", systemImage: "sidebar.trailing")
-                    }
-                    .help(model.showsSettings ? "Hide settings" : "Show settings")
+        .background(.black)
+        // Auf dem schwarzen Grund des Videobilds sind helle Schrift und dunkles Glas gut lesbar.
+        .environment(\.colorScheme, .dark)
+        .navigationTitle("New Recording")
+        .inspector(isPresented: $model.showsSettings) {
+            SettingsPanel(model: model)
+                .inspectorColumnWidth(min: 290, ideal: 320, max: 400)
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { model.showsSettings.toggle() } label: {
+                    Label("Settings", systemImage: "sidebar.trailing")
                 }
+                .help(model.showsSettings ? "Hide settings" : "Show settings")
             }
+        }
     }
 
     private var picture: some View {
