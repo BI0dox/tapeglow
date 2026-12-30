@@ -18,8 +18,17 @@ struct VHSApp: App {
         .commands {
             SidebarCommands()
             CommandMenu("Recording") { RecordingCommands(model: delegate.model) }
+            CommandGroup(replacing: .help) { SetupCommand(model: delegate.model) }
         }
         Settings { LanguageSettings() }
+    }
+}
+
+struct SetupCommand: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Button("Set Up Tapeglow", action: model.openSetup).disabled(model.status.isRecording)
     }
 }
 
@@ -57,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard model.status.isRecording else {
-            guard model.library.isExporting else { return .terminateNow }
+            guard model.library.isExporting else { return stopBackup(sender) }
             let alert = NSAlert()
             alert.messageText = String(localized: "A copy is still being created")
             alert.informativeText = String(localized: "If you quit now, it will be discarded. The original is kept.")
@@ -65,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: String(localized: "Discard and Quit"))
             guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
             // Während der Frage kann die Kopie fertig geworden sein.
-            guard model.library.isExporting else { return .terminateNow }
+            guard model.library.isExporting else { return stopBackup(sender) }
             model.library.cancelThen { sender.reply(toApplicationShouldTerminate: true) }
             return .terminateLater
         }
@@ -75,8 +84,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: String(localized: "Keep Recording"))
         alert.addButton(withTitle: String(localized: "Save and Quit"))
         guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
-        guard model.status.isRecording else { return .terminateNow }
+        guard model.status.isRecording else { return stopBackup(sender) }
         model.finishThen { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+
+    /// No question needed: a backup copy starts over by itself with the next launch.
+    private func stopBackup(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard model.backup.isBusy else { return .terminateNow }
+        model.backup.cancelThen { sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }
 }

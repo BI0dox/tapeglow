@@ -14,6 +14,8 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         /// Pegel in dB je Kanal; leer, wenn kein Ton ankommt.
         public var audioLevels: [Float] = []
         public var hasPicture = false
+        /// The picture has a single color, like the blue or black one of a grabber without a signal.
+        public var isPicturePlain = false
         /// Ein Tongerät ist gewählt, liefert aber seit über zwei Sekunden nichts.
         public var isAudioMissing = false
         /// Sekunden ohne Bild und Ton.
@@ -136,6 +138,11 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         case kCMVideoCodecType_JPEG, kCMVideoCodecType_JPEG_OpenDML, kCMVideoCodecType_H264, kCMVideoCodecType_HEVC: .compressed
         default: .unknown
         }
+    }
+
+    /// Whether macOS has already asked for camera and microphone.
+    public static var isAccessDecided: Bool {
+        [AVMediaType.video, .audio].allSatisfy { AVCaptureDevice.authorizationStatus(for: $0) != .notDetermined }
     }
 
     public static func requestAccess() async -> (video: Bool, audio: Bool) {
@@ -430,6 +437,7 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         currentStatus.height = CVPixelBufferGetHeight(image)
         currentStatus.framesPerSecond = rate
         currentStatus.idleSeconds = idle
+        currentStatus.isPicturePlain = plain
         currentStatus.droppedFrames += newlyDropped
         if let duration { currentStatus.duration = duration }
         if let size { currentStatus.fileSize = size }

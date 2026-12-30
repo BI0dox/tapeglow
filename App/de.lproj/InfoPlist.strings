@@ -2,3 +2,5 @@
 "NSCameraUsageDescription" = "macOS behandelt den Video-Grabber wie eine Kamera. Ohne Freigabe kommt kein Bild vom Videorekorder an.";
 "NSMicrophoneUsageDescription" = "macOS behandelt den Ton des Video-Grabbers wie ein Mikrofon. Ohne Freigabe werden Kassetten ohne Ton aufgenommen.";
 "NSPhotoLibraryAddUsageDescription" = "Damit kann die App fertige Videos in Apple Fotos ablegen. Sie sieht deine vorhandenen Fotos nicht.";
+"NSRemovableVolumesUsageDescription" = "Damit kann die App Sicherungskopien deiner Aufnahmen auf einer externen Festplatte speichern.";
+"NSNetworkVolumesUsageDescription" = "Damit kann die App Sicherungskopien deiner Aufnahmen auf einem Netzlaufwerk speichern.";

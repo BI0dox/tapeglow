@@ -16,10 +16,13 @@ final class AppModel: ObservableObject {
 
     let engine = CaptureEngine()
     let library: LibraryModel
+    let backup: BackupModel
 
     @Published var page = Page.capture
     @Published var showsSettings: Bool { didSet { store(showsSettings, "showsSettings") } }
 
+    @Published var showsSetup = false
+    @Published private(set) var signal = SignalCheck()
     @Published var access = Access.unknown
     @Published var videoDevices: [DeviceInfo] = []
     @Published var audioDevices: [DeviceInfo] = []
@@ -29,8 +32,8 @@ final class AppModel: ObservableObject {
     @Published var lastRecording: URL?
     @Published var freeSpace: Int64?
 
-    @Published var videoID: String? { didSet { if videoID != oldValue { videoDeviceChanged() } } }
-    @Published var audioID: String? { didSet { if audioID != oldValue { reconfigure() } } }
+    @Published var videoID: String? { didSet { if videoID != oldValue { signal = SignalCheck(); videoDeviceChanged() } } }
+    @Published var audioID: String? { didSet { if audioID != oldValue { signal = SignalCheck(); reconfigure() } } }
     @Published var formatIndex: Int? { didSet { if formatIndex != oldValue { reconfigure() } } }
 
     @Published var standard: TapeStandard {
@@ -82,6 +85,7 @@ final class AppModel: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         library = LibraryModel(defaults: defaults)
+        backup = BackupModel(defaults: defaults)
         showsSettings = defaults.object(forKey: "showsSettings") as? Bool ?? true
         let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
@@ -99,6 +103,7 @@ final class AppModel: ObservableObject {
         monitorVolume = defaults.object(forKey: "monitorVolume") as? Double ?? 0.5
         stopAfterMinutes = defaults.integer(forKey: "stopAfterMinutes")
         stopWhenIdle = defaults.object(forKey: "stopWhenIdle") as? Bool ?? true
+        library.onDetailsChange = { [backup] in backup.detailsChanged($0) }
     }
 
     private func store(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }
@@ -115,9 +120,42 @@ final class AppModel: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        backup.start()
+        showsSetup = !defaults.bool(forKey: "setupDone")
+        // At the first launch, the setup explains why macOS asks before it does.
+        if !showsSetup || CaptureEngine.isAccessDecided { await requestAccess() }
+    }
+
+    func requestAccess() async {
         let result = await CaptureEngine.requestAccess()
         access = result.video && result.audio ? .granted : .denied
         if access == .granted { refreshDevices() }
+    }
+
+    // MARK: Setup
+
+    /// macOS also counts the microphone of the Mac as a sound input, which would record the room.
+    var soundComesFromGrabber: Bool { audioDevices.first { $0.id == audioID }?.isUSB == true }
+
+    func isSetUp(_ step: SetupStep) -> Bool {
+        switch step {
+        case .access: access == .granted
+        case .grabber: selectedVideo != nil
+        case .picture: signal.hasPicture
+        case .sound: signal.hasSound && soundComesFromGrabber
+        }
+    }
+
+    func openSetup() {
+        guard !status.isRecording else { return }
+        page = .capture
+        signal = SignalCheck()
+        showsSetup = true
+    }
+
+    func setupClosed() {
+        store(true, "setupDone")
+        if access == .unknown { Task { await requestAccess() } }
     }
 
     // MARK: Geräte
@@ -178,7 +216,7 @@ final class AppModel: ObservableObject {
     // MARK: Aufnahme
 
     /// Beides zugleich könnte Bilder kosten, deshalb wartet die Aufnahme auf eine laufende Verbesserung.
-    var canRecord: Bool { status.hasPicture && !status.isRecording && !isStopping && !library.isBusy }
+    var canRecord: Bool { status.hasPicture && !status.isRecording && !isStopping && !library.isBusy && !showsSetup }
 
     var settings: RecordingSettings {
         RecordingSettings(
@@ -223,6 +261,8 @@ final class AppModel: ObservableObject {
         recordingURL = url
         recordingTitle = title
         library.cancelAnalysis()
+        library.cancelDateSearch()
+        backup.isPaused = true
         status.isRecording = true
     }
 
@@ -254,6 +294,7 @@ final class AppModel: ObservableObject {
         if pendingStart { status.isRecording = true }
 
         if fresh.hasPicture { reconnectAttempts = 0 } else { isDetectingBorders = false }
+        if showsSetup { signal.update(fresh) }
         if Date().timeIntervalSince(lastSpaceCheck) > 5 { refreshFreeSpace() }
         guard fresh.isRecording, !isStopping else { return }
         if stopAfterMinutes > 0, fresh.duration >= Double(stopAfterMinutes * 60) {
@@ -273,7 +314,10 @@ final class AppModel: ObservableObject {
             if title == recordingTitle { title = "" }
             recordingEnded()
             library.refresh(folder: folder, recording: nil)
-            let text = [stopReason, losses.summary.map { String(localized: "\($0) Check the file and record the tape again if necessary.") }]
+            backup.add([url])
+            let waiting = backup.folder != nil && !backup.isAvailable
+                ? String(localized: "The backup disk is not connected. The copy will be made as soon as you connect it.") : nil
+            let text = [stopReason, losses.summary.map { String(localized: "\($0) Check the file and record the tape again if necessary.") }, waiting]
                 .compactMap { $0 }.joined(separator: "\n\n")
             if !text.isEmpty { notice = Notice(title: String(localized: "Recording finished and saved"), text: text) }
             stopReason = nil
@@ -310,6 +354,7 @@ final class AppModel: ObservableObject {
     private func recordingEnded() {
         isStopping = false
         status.isRecording = false
+        backup.isPaused = false
         recordingURL = nil
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil

@@ -17,6 +17,8 @@
 	<key>NSCameraUsageDescription</key><string>macOS treats the video grabber like a camera. Without permission, no picture arrives from the VCR.</string>
 	<key>NSMicrophoneUsageDescription</key><string>macOS treats the sound of the video grabber like a microphone. Without permission, tapes are recorded without sound.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>This lets the app add finished videos to Apple Photos. It can’t see your existing photos.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>This lets the app save backup copies of your recordings on an external disk.</string>
+	<key>NSNetworkVolumesUsageDescription</key><string>This lets the app save backup copies of your recordings on a network drive.</string>
 	<key>NSCameraUseContinuityCameraDeviceType</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
 </dict>

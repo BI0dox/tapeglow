@@ -59,6 +59,71 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(AppModel(defaults: defaults).standard, .ntsc)
     }
 
+    func testSetupNeedsRealPictureAndSoundOfGrabber() {
+        let model = model()
+        model.access = .granted
+        model.videoDevices = [DeviceInfo(id: "v", name: "AV to USB2.0", isUSB: true)]
+        model.audioDevices = [DeviceInfo(id: "a", name: "AV to USB2.0 Mic", isUSB: true), DeviceInfo(id: "m", name: "MacBook", isUSB: false)]
+        model.videoID = "v"
+        XCTAssertTrue(model.isSetUp(.access) && model.isSetUp(.grabber))
+        XCTAssertTrue(model.soundComesFromGrabber)
+        model.audioID = "m"
+        XCTAssertFalse(model.soundComesFromGrabber)
+
+        var signal = SignalCheck()
+        var status = CaptureEngine.Status()
+        status.hasPicture = true
+        status.isPicturePlain = true
+        status.audioLevels = [-70, -70]
+        for _ in 0..<50 { signal.update(status) }
+        XCTAssertFalse(signal.hasPicture || signal.hasSound)
+        status.isPicturePlain = false
+        status.audioLevels = [-70, -20]
+        for _ in 0..<10 { signal.update(status) }
+        XCTAssertTrue(signal.hasPicture && signal.hasSound)
+    }
+
+    func testBackupFollowsRecordingsAndTheirDetails() async throws {
+        let model = model()
+        try Demo.infos.prepare(model)
+        let library = model.library
+        let recording = try XCTUnwrap(library.recordings.first)
+        let disk = FileManager.default.temporaryDirectory.appendingPathComponent("disk-\(UUID().uuidString)")
+        model.backup.use(disk)
+        model.backup.add([recording.url])
+        XCTAssertFalse(model.backup.isAvailable)
+        XCTAssertEqual(model.backup.pending, [recording.url], "Without the disk, the recording waits")
+
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: disk) }
+        model.backup.run()
+        try await wait { model.backup.pending.isEmpty && !model.backup.isBusy }
+        let copy = disk.appendingPathComponent(recording.url.lastPathComponent)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+
+        library.use(FoundDate(year: 1995, month: 8, day: 4, time: 0), for: recording)
+        try await wait { ArchiveStore(folder: disk).info(for: copy)?.year == 1995 }
+    }
+
+    private func wait(until done: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(20)
+        while !done(), Date() < end { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(done(), "Timed out")
+    }
+
+    func testChaptersAreSortedAndSearchable() throws {
+        let model = model()
+        try Demo.kapitel.prepare(model)
+        let library = model.library
+        let recording = try XCTUnwrap(library.recordings.first)
+        library.setChapters(library.chapters(of: recording) + [Chapter(time: 60, title: "Lighthouse")], of: recording)
+        XCTAssertEqual(library.chapters(of: recording).map(\.time), [12, 60, 341, 1_120, 2_020, 3_004])
+        library.search = "lighthouse"
+        XCTAssertEqual(library.visibleRecordings, [recording])
+        library.durations[recording.url] = 1_000
+        XCTAssertEqual(library.chapters(of: recording).count, 3)
+    }
+
     func testCropIsStoredAndUsedForRecording() {
         let defaults = UserDefaults(suiteName: "test-\(UUID().uuidString)")!
         let model = AppModel(defaults: defaults)

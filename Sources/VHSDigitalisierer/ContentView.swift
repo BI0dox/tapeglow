@@ -17,7 +17,9 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 1000, minHeight: 640)
-        .alert(item: $model.notice) { notice in
+        .sheet(isPresented: $model.showsSetup, onDismiss: model.setupClosed) { SetupView(model: model) }
+        // While the setup is open, it shows the messages itself.
+        .alert(item: Binding { model.showsSetup ? nil : model.notice } set: { model.notice = $0 }) { notice in
             Alert(title: Text(notice.title), message: Text(notice.text), dismissButton: .default(Text("OK")))
         }
     }
@@ -81,23 +83,25 @@ struct CaptureView: View {
             } description: {
                 Text("macOS treats the video grabber like a camera with a microphone. Allow both in System Settings, then reopen the app.")
             } actions: {
-                Button("Open Camera Settings") { openPrivacy("Privacy_Camera") }
-                Button("Open Microphone Settings") { openPrivacy("Privacy_Microphone") }
+                Button("Open Camera Settings") { Privacy.open("Privacy_Camera") }
+                Button("Open Microphone Settings") { Privacy.open("Privacy_Microphone") }
             }
         } else if model.videoDevices.isEmpty {
-            ContentUnavailableView(
-                "No video grabber found", systemImage: "cable.connector",
-                description: Text("Connect the video grabber via USB. It will show up here automatically."))
+            ContentUnavailableView {
+                Label("No video grabber found", systemImage: "cable.connector")
+            } description: {
+                Text("Connect the video grabber via USB. It will show up here automatically.")
+            } actions: {
+                Button("Get Help", action: model.openSetup)
+            }
         } else {
-            ContentUnavailableView(
-                "No picture yet", systemImage: "play.tv",
-                description: Text("Check the cables between the VCR and the grabber, then press Play on the VCR."))
-        }
-    }
-
-    private func openPrivacy(_ pane: String) {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
-            NSWorkspace.shared.open(url)
+            ContentUnavailableView {
+                Label("No picture yet", systemImage: "play.tv")
+            } description: {
+                Text("Check the cables between the VCR and the grabber, then press Play on the VCR.")
+            } actions: {
+                Button("Get Help", action: model.openSetup)
+            }
         }
     }
 }
@@ -238,6 +242,9 @@ struct SettingsPanel: View {
                 }
                 if let hours = model.remainingHours {
                     LabeledContent("Space for", value: String(localized: "about \(Int(hours)) hours"))
+                }
+                BackupRow(backup: model.backup, recordings: model.folder) {
+                    model.backup.add(model.library.recordings.map(\.url))
                 }
                 if let url = model.lastRecording {
                     Button("Show Last Recording in Finder") {
