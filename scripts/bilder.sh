@@ -15,12 +15,15 @@ shoot() { # Zustand, Dateiname, Sprache
     rm -f "$work/fenster"
     VHS_DEMO="$state" VHS_DEMO_FENSTER="$work/fenster" "$app/Contents/MacOS/VHSDigitalisierer" -AppleLanguages "($language)" &
     local pid=$!
-    for _ in $(seq 40); do [[ -s "$work/fenster" ]] && break; sleep 0.5; done
+    for _ in $(seq 80); do [[ -s "$work/fenster" ]] && break; sleep 0.5; done
     [[ -s "$work/fenster" ]] || { echo "Kein Fenster für $state"; kill $pid; return 1; }
     screencapture -x -o "-l$(cat "$work/fenster")" "$target/$name.png"
     kill $pid
     wait $pid 2>/dev/null || true
 }
+
+# Every view in several window sizes; fails if the app crashes along the way.
+VHS_DEMO_PROBE=1 shoot ohne-geraet fenstergroessen
 
 for state in ohne-geraet aufnahme raender verbessern infos teilen; do shoot "$state" "$state"; done
 shoot aufnahme aufnahme-deutsch de
