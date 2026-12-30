@@ -31,12 +31,18 @@ public enum DateFinder {
 
     /// Text in the picture, row by row. Pieces next to each other belong to the same row.
     static func lines(in image: CGImage) throws -> [String] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["en-US"]
-        request.usesLanguageCorrection = false
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        let pieces = (request.results ?? []).compactMap { piece in
+        func recognize(_ level: VNRequestTextRecognitionLevel) throws -> [VNRecognizedTextObservation] {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = level
+            request.recognitionLanguages = ["en-US"]
+            request.usesLanguageCorrection = false
+            try VNImageRequestHandler(cgImage: image).perform([request])
+            return request.results ?? []
+        }
+        // The accurate way fails on virtual Macs, such as the ones that run the tests.
+        let found: [VNRecognizedTextObservation]
+        do { found = try recognize(.accurate) } catch { found = try recognize(.fast) }
+        let pieces = found.compactMap { piece in
             piece.topCandidates(1).first.map { (text: $0.string, box: piece.boundingBox) }
         }
         var rows: [[(text: String, box: CGRect)]] = []
