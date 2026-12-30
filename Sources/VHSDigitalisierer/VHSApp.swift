@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     #endif
 
-    private(set) lazy var updater = Updater { [model] in model.status.isRecording || model.library.isBusy }
+    private(set) lazy var updater = Updater { [model] in model.status.isRecording || model.library.isBusy || model.backup.isBusy }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
