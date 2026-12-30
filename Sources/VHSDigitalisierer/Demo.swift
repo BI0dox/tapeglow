@@ -76,7 +76,7 @@ enum Demo: String, CaseIterable {
     }
 
     /// Meldet dem Skript die Fensternummer, sobald das Fenster fertig gezeichnet ist.
-    func showOff() async {
+    func showOff(_ model: AppModel) async {
         try? await Task.sleep(for: .seconds(1))
         guard let window = NSApp.windows.first(where: \.isVisible) else { return }
         let environment = ProcessInfo.processInfo.environment
@@ -86,10 +86,32 @@ enum Demo: String, CaseIterable {
         window.center()
         NSApp.activate(ignoringOtherApps: true)
         Self.previewLayer(in: window.contentView?.layer)?.contents = Self.picture(faded: true)
+        if environment["VHS_DEMO_PROBE"] != nil { await probe(model, window) }
         try? await Task.sleep(for: .seconds(1))
         if let path = environment["VHS_DEMO_FENSTER"] {
             try? "\(window.windowNumber)".write(toFile: path, atomically: true, encoding: .utf8)
         }
+    }
+
+    /// Runs every view through several window sizes. A layout that never settles crashes the app here.
+    private func probe(_ model: AppModel, _ window: NSWindow) async {
+        for size in [NSSize(width: 1000, height: 640), NSSize(width: 1240, height: 780), NSSize(width: 1700, height: 1000)] {
+            window.setContentSize(size)
+            for _ in 0..<2 {
+                model.page = .capture
+                for shows in [false, true] {
+                    model.showsSettings = shows
+                    try? await Task.sleep(for: .milliseconds(400))
+                }
+                model.page = .library
+                for page in [LibraryModel.Page.info, .enhance, .share] {
+                    model.library.page = page
+                    try? await Task.sleep(for: .milliseconds(400))
+                }
+            }
+        }
+        window.setContentSize(NSSize(width: 1000, height: 640))
+        model.library.page = .enhance
     }
 
     /// Der Bildschirm der Testrechner ist kleiner als das Fenster. Mit dem Ende der App gilt wieder die alte Größe.
