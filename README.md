@@ -41,6 +41,9 @@ Your original recording is never changed. Every improvement is a new copy.
 3. Go to *System Settings → Privacy & Security* and click *Open Anyway*.
 4. Allow access to the camera and microphone. macOS treats the grabber as both.
 
+Later versions install from within the app: choose *Tapeglow → Check for Updates …*. Every update is checked against a
+signature before it is installed. macOS may ask for access to the camera and microphone again afterwards.
+
 ## Record your first tape
 
 1. Connect the VCR to the grabber, and the grabber to your Mac.
@@ -68,7 +71,7 @@ Keep the lid of your MacBook open while recording, or it will go to sleep.
 Recordings are saved in the folder you choose. Titles, notes and photos are kept next to them in a folder called `VHS-Archiv`.
 Do not rename the video files in Finder, or the app can no longer match them with their details.
 
-Tapeglow needs no account and never goes online by itself. Your videos stay on your Mac unless you share them or add them to
+Tapeglow needs no account. It only goes online to look for updates, and asks you before it does that by itself. Your videos stay on your Mac unless you share them or add them to
 Apple Photos, which may sync them to iCloud.
 
 </details>

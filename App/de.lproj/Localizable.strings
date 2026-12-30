@@ -1,6 +1,12 @@
 /* German. The keys are the English texts in the source code; scripts/check-strings.py finds missing ones. */
+"Check for Updates …" = "Nach Updates suchen …";
+"Check for updates again once the recording or copy is finished." = "Suche noch einmal nach Updates, sobald die Aufnahme oder Kopie fertig ist.";
+"Check for updates automatically" = "Automatisch nach Updates suchen";
+"Check Now" = "Jetzt suchen";
 "%@ Check the file and record the tape again if necessary." = "%@ Sieh dir die Datei an und nimm die Kassette bei Bedarf noch einmal auf.";
 "%@ seconds of sound" = "%@ Sekunden Ton";
+"Tapeglow asks GitHub for a new version once a day. Nothing about you or your recordings is sent." = "Tapeglow fragt einmal am Tag bei GitHub nach einer neuen Version. Über dich oder deine Aufnahmen wird nichts gesendet.";
+"Tapeglow is still busy" = "Tapeglow ist noch beschäftigt";
 "%@ to %@" = "%@ bis %@";
 "%@ were lost along the way." = "Unterwegs sind %@ verloren gegangen.";
 "%@, %@ fps" = "%@, %@ Bilder/s";
