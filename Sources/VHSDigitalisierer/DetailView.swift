@@ -3,32 +3,47 @@ import UniformTypeIdentifiers
 import VHSKern
 
 struct DetailView: View {
-    private enum Page { case info, enhance, share }
-
     @ObservedObject var library: LibraryModel
     let recording: Recording
     let isRecording: Bool
-    @State private var page = Page.info
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Bereich", selection: $page) {
-                Text("Infos").tag(Page.info)
-                Text("Verbessern").tag(Page.enhance)
-                Text("Teilen").tag(Page.share)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 300)
-            .padding(8)
-            Divider()
-            switch page {
+        Group {
+            switch library.page {
             case .info: InfoView(library: library, recording: recording)
             case .enhance: EnhanceView(library: library, recording: recording, isRecording: isRecording)
             case .share: ShareView(library: library, recording: recording, isRecording: isRecording)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle(library.title(of: recording))
+        .navigationSubtitle(subtitle)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Bereich", selection: $library.page) {
+                    Text("Infos").tag(LibraryModel.Page.info)
+                    Text("Verbessern").tag(LibraryModel.Page.enhance)
+                    Text("Teilen").tag(LibraryModel.Page.share)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button { NSWorkspace.shared.open(recording.url) } label: {
+                    Label("Abspielen", systemImage: "play")
+                }
+                .help("Abspielen")
+                Button { NSWorkspace.shared.activateFileViewerSelecting([recording.url]) } label: {
+                    Label("Im Finder zeigen", systemImage: "folder")
+                }
+                .help("Im Finder zeigen")
+            }
+        }
+    }
+
+    private var subtitle: String {
+        [library.durations[recording.url].map(Format.time), Format.bytes(recording.size)]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -60,11 +75,12 @@ struct InfoView: View {
                     Text("Wann wurde gefilmt?")
                 } footer: {
                     Text(library.message ?? "Änderungen werden sofort gespeichert.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .sectionFooter()
                 }
             }
             .formStyle(.grouped)
-            cover.frame(width: 220).padding(20)
+            .scrollContentBackground(.hidden)
+            cover.frame(width: 200).padding(20)
         }
         // Eigene Felder je Aufnahme, damit eine halbe Eingabe nicht zur nächsten wandert.
         .id(recording.url)
@@ -73,14 +89,20 @@ struct InfoView: View {
     private var cover: some View {
         VStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 8).fill(.quaternary)
                 if let image = library.cover {
-                    Image(nsImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 8))
+                    Image(nsImage: image).resizable().scaledToFit().clipShape(Self.coverShape)
                 } else {
-                    Text("Foto der Hülle\nhierher ziehen").multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    Self.coverShape.fill(.quinary)
+                    Self.coverShape.strokeBorder(.tertiary, style: StrokeStyle(lineWidth: 1, dash: [5]))
+                    VStack(spacing: 8) {
+                        Image(systemName: "photo.badge.plus").font(.largeTitle)
+                        Text("Foto der Hülle\nhierher ziehen").multilineTextAlignment(.center)
+                    }
+                    .foregroundStyle(.secondary)
                 }
             }
-            .frame(height: 280)
+            .frame(height: 260)
+            .contentShape(Rectangle())
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first else { return false }
                 library.setCover(from: url, for: recording)
@@ -92,6 +114,8 @@ struct InfoView: View {
             }
         }
     }
+
+    private static let coverShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
 
     private static let months: [String] = {
         let formatter = DateFormatter()

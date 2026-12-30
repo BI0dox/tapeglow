@@ -13,6 +13,8 @@ struct Recording: Identifiable, Hashable {
 
 @MainActor
 final class LibraryModel: ObservableObject {
+    enum Page { case info, enhance, share }
+
     struct Comparison {
         let before: CGImage
         let after: CGImage
@@ -24,6 +26,8 @@ final class LibraryModel: ObservableObject {
     @Published var selection: URL? { didSet { if selection != oldValue { selectionChanged() } } }
 
     @Published var search = ""
+    /// Gewählter Bereich in der Ansicht einer Aufnahme.
+    @Published var page = Page.info
     @Published var infos: [URL: RecordingInfo] = [:]
     @Published var cover: NSImage?
     /// Handy-Version je Aufnahme, solange die App läuft.

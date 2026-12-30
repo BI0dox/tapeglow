@@ -18,6 +18,7 @@ final class AppModel: ObservableObject {
     let library: LibraryModel
 
     @Published var page = Page.capture
+    @Published var showsSettings: Bool { didSet { store(showsSettings, "showsSettings") } }
 
     @Published var access = Access.unknown
     @Published var videoDevices: [DeviceInfo] = []
@@ -72,6 +73,7 @@ final class AppModel: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         library = LibraryModel(defaults: defaults)
+        showsSettings = defaults.object(forKey: "showsSettings") as? Bool ?? true
         let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
         folder = defaults.string(forKey: "folder").map { URL(fileURLWithPath: $0, isDirectory: true) } ?? movies

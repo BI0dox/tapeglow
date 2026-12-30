@@ -5,22 +5,18 @@ struct ContentView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Ansicht", selection: $model.page) {
-                Text("Aufnehmen").tag(AppModel.Page.capture)
-                Text("Meine Aufnahmen").tag(AppModel.Page.library)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 320)
-            .padding(10)
-            Divider()
+        NavigationSplitView {
+            SidebarView(
+                model: model, library: model.library, page: model.page,
+                recordingTime: model.status.isRecording ? Int(model.status.duration) : nil)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 340)
+        } detail: {
             switch model.page {
             case .capture: CaptureView(model: model)
-            case .library: LibraryView(model: model, library: model.library)
+            case .library: LibraryDetail(library: model.library, isRecording: model.status.isRecording)
             }
         }
-        .frame(minWidth: 960, minHeight: 640)
+        .frame(minWidth: 1000, minHeight: 640)
         .alert(item: $model.notice) { notice in
             Alert(title: Text(notice.title), message: Text(notice.text), dismissButton: .default(Text("OK")))
         }
@@ -31,20 +27,32 @@ struct CaptureView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                picture
+        picture
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 RecordingBar(model: model)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
             }
-            Divider()
-            SettingsPanel(model: model)
-                .frame(width: 330)
-        }
+            .background(.black)
+            // Auf dem schwarzen Grund des Videobilds sind helle Schrift und dunkles Glas gut lesbar.
+            .environment(\.colorScheme, .dark)
+            .navigationTitle("Neue Aufnahme")
+            .inspector(isPresented: $model.showsSettings) {
+                SettingsPanel(model: model)
+                    .inspectorColumnWidth(min: 290, ideal: 320, max: 400)
+            }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { model.showsSettings.toggle() } label: {
+                        Label("Einstellungen", systemImage: "sidebar.trailing")
+                    }
+                    .help(model.showsSettings ? "Einstellungen ausblenden" : "Einstellungen einblenden")
+                }
+            }
     }
 
     private var picture: some View {
         ZStack {
-            Color.black
             PreviewView(session: model.engine.session)
                 .overlay { CropOverlay(crop: fittedCrop, width: model.status.width, height: model.status.height, isRecording: model.status.isRecording) }
                 .aspectRatio(displayRatio, contentMode: .fit)
@@ -65,29 +73,40 @@ struct CaptureView: View {
     }
 
     @ViewBuilder private var hint: some View {
-        VStack(spacing: 12) {
-            if model.access == .denied {
-                Text("Kein Zugriff auf Kamera und Mikrofon").font(.title2)
+        if model.access == .denied {
+            ContentUnavailableView {
+                Label("Kein Zugriff auf Kamera und Mikrofon", systemImage: "lock")
+            } description: {
                 Text("macOS behandelt den Grabber wie eine Kamera mit Mikrofon. Erlaube der App beides in den Systemeinstellungen und starte sie danach neu.")
+            } actions: {
                 Button("Kamera-Freigabe öffnen") { openPrivacy("Privacy_Camera") }
                 Button("Mikrofon-Freigabe öffnen") { openPrivacy("Privacy_Microphone") }
-            } else if model.videoDevices.isEmpty {
-                Text("Kein Grabber gefunden").font(.title2)
-                Text("Schließe den Video-Grabber per USB an. Er erscheint hier automatisch.")
-            } else {
-                Text("Noch kein Bild").font(.title2)
-                Text("Prüfe die Kabel zwischen Rekorder und Grabber und drücke am Rekorder auf Play.")
             }
+        } else if model.videoDevices.isEmpty {
+            ContentUnavailableView(
+                "Kein Grabber gefunden", systemImage: "cable.connector",
+                description: Text("Schließe den Video-Grabber per USB an. Er erscheint hier automatisch."))
+        } else {
+            ContentUnavailableView(
+                "Noch kein Bild", systemImage: "play.tv",
+                description: Text("Prüfe die Kabel zwischen Rekorder und Grabber und drücke am Rekorder auf Play."))
         }
-        .multilineTextAlignment(.center)
-        .foregroundStyle(.white)
-        .frame(maxWidth: 380)
-        .padding()
     }
 
     private func openPrivacy(_ pane: String) {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
             NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+extension View {
+    /// Schwebende Bedienleiste: Liquid Glass ab macOS 26, davor das übliche durchscheinende Material.
+    @ViewBuilder func floatingBar() -> some View {
+        if #available(macOS 26, *) {
+            glassEffect(.regular, in: .capsule)
+        } else {
+            background(.regularMaterial, in: Capsule())
         }
     }
 }
@@ -130,13 +149,13 @@ struct RecordingBar: View {
                 Label(
                     model.status.isRecording ? "Stopp" : "Aufnehmen",
                     systemImage: model.status.isRecording ? "stop.fill" : "record.circle")
-                    .frame(minWidth: 110)
+                    .frame(minWidth: 100)
             }
             .controlSize(.large)
             .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
             .tint(.red)
             .disabled(!model.status.isRecording && !model.canRecord)
-            .keyboardShortcut("r", modifiers: .command)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(Format.time(model.status.duration))
@@ -144,14 +163,22 @@ struct RecordingBar: View {
                     .foregroundStyle(model.status.isRecording ? .primary : .secondary)
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
+            .lineLimit(2)
+            .layoutPriority(1)
             if model.lastRecording != nil, !model.status.isRecording {
-                Button("Ansehen und verbessern", action: model.showLastRecording)
+                Button("Ansehen", action: model.showLastRecording)
+                    .help("Letzte Aufnahme ansehen und verbessern")
+                    .fixedSize()
+                    .buttonBorderShape(.capsule)
             }
             Spacer()
             LevelMeter(levels: model.status.audioLevels)
-                .frame(width: 180)
+                .frame(minWidth: 60, maxWidth: 120)
         }
-        .padding(16)
+        .padding(.leading, 12)
+        .padding(.trailing, 24)
+        .padding(.vertical, 10)
+        .floatingBar()
     }
 
     private var detail: String {
@@ -246,7 +273,7 @@ struct SettingsPanel: View {
                 Text("Aufnahme")
             } footer: {
                 Text("Schalte die Streifen-Korrektur nur ein, wenn du bei Bewegung feine waagerechte Streifen siehst. Sie wirkt in der Datei, nicht in der Vorschau.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .sectionFooter()
             }
             .disabled(model.status.isRecording)
             Section {
@@ -265,7 +292,7 @@ struct SettingsPanel: View {
                 Text("Ränder abschneiden")
             } footer: {
                 Text("Rot markierte Bereiche fehlen später in der Datei. Einen flackernden Streifen am unteren Rand stellst du unter „Unten“ von Hand ein.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .sectionFooter()
             }
             .disabled(model.status.isRecording)
             Section("Automatisch stoppen") {
@@ -296,9 +323,21 @@ struct SettingsPanel: View {
     }
 
     private func edge(_ label: String, _ value: Binding<Int>) -> some View {
-        Stepper(value: value, in: 0...200, step: 2) {
-            LabeledContent(label, value: "\(value.wrappedValue)")
+        LabeledContent(label) {
+            HStack(spacing: 8) {
+                Text("\(value.wrappedValue)").monospacedDigit()
+                Stepper(label, value: value, in: 0...200, step: 2).labelsHidden()
+            }
         }
+    }
+}
+
+extension Text {
+    /// Erklärung unter einem Formularabschnitt. Ohne Ausrichtung setzt macOS sie rechtsbündig.
+    func sectionFooter() -> some View {
+        font(.caption).foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

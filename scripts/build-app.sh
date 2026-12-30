@@ -1,13 +1,25 @@
 #!/bin/bash
 # Baut "build/VHS Digitalisierer.app". Mit --install landet sie in /Applications.
+# Mit --demo entsteht "build/VHS Demo.app" mit Beispieldaten für scripts/bilder.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release --product VHSDigitalisierer
+configuration=release
 app="build/VHS Digitalisierer.app"
+if [[ "${1:-}" == "--demo" ]]; then
+    configuration=debug
+    app="build/VHS Demo.app"
+fi
+
+swift build -c "$configuration" --product VHSDigitalisierer
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
-cp "$(swift build -c release --show-bin-path)/VHSDigitalisierer" "$app/Contents/MacOS/"
+# Swift Package trägt das älteste erlaubte macOS als SDK ein. Dann zeigt macOS die App im alten Aussehen,
+# deshalb steht hier das SDK, mit dem sie wirklich gebaut ist.
+vtool -set-build-version macos "$(plutil -extract LSMinimumSystemVersion raw App/Info.plist)" \
+    "$(xcrun --sdk macosx --show-sdk-version)" -replace \
+    -output "$app/Contents/MacOS/VHSDigitalisierer" \
+    "$(swift build -c "$configuration" --show-bin-path)/VHSDigitalisierer"
 cp App/Info.plist "$app/Contents/Info.plist"
 
 # Das Icon (App/AppIcon.icon) braucht Xcode 26 oder neuer.

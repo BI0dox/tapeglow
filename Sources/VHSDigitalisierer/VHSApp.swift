@@ -7,15 +7,47 @@ struct VHSApp: App {
     var body: some Scene {
         Window("VHS Digitalisierer", id: "main") {
             ContentView(model: delegate.model)
-                .task { await delegate.model.start() }
+                .task {
+                    #if DEBUG
+                    if let demo = Demo.current { return await demo.showOff() }
+                    #endif
+                    await delegate.model.start()
+                }
         }
-        .defaultSize(width: 1080, height: 720)
+        .defaultSize(width: 1240, height: 780)
+        .commands {
+            SidebarCommands()
+            CommandMenu("Aufnahme") { RecordingCommands(model: delegate.model) }
+        }
+    }
+}
+
+/// Dieselben Befehle wie in der Bedienleiste, damit sie auch über Menü und Tastatur erreichbar sind.
+struct RecordingCommands: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Button(model.status.isRecording ? "Aufnahme stoppen" : "Aufnahme starten") {
+            model.page = .capture
+            model.toggleRecording()
+        }
+            .disabled(!model.status.isRecording && !model.canRecord)
+            .keyboardShortcut("r", modifiers: .command)
+        Divider()
+        Button("Letzte Aufnahme ansehen", action: model.showLastRecording)
+            .disabled(model.lastRecording == nil || model.status.isRecording)
+        Toggle("Einstellungen der Aufnahme zeigen", isOn: $model.showsSettings)
+            .disabled(model.page != .capture)
     }
 }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    #if DEBUG
+    let model = Demo.makeModel()
+    #else
     let model = AppModel()
+    #endif
 
     /// Fenster zu heißt App zu, außer während einer Aufnahme: Die läuft dann weiter.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
