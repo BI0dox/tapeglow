@@ -108,22 +108,21 @@ struct EnhanceView: View {
     @State private var showsOmitted = false
 
     var body: some View {
-        // A stack instead of safeAreaInset, see CaptureView.
         VStack(spacing: 0) {
             ComparisonView(comparison: library.comparison)
             positionBar
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
-            .background(.black)
-            .environment(\.colorScheme, .dark)
-            .inspector(isPresented: .constant(true)) {
-                options.inspectorColumnWidth(min: 290, ideal: 320, max: 400)
-            }
-            // Die Auswertung liest die ganze Datei und soll keine laufende Aufnahme stören.
-            .task(id: "\(recording.url.path)\(recording.date)\(isRecording)") {
-                if !isRecording { library.analyze() }
-            }
+        .background(.black, ignoresSafeAreaEdges: [.horizontal, .bottom])
+        .environment(\.colorScheme, .dark)
+        .inspector(isPresented: .constant(true)) {
+            options.inspectorColumnWidth(min: 290, ideal: 320, max: 400)
+        }
+        // Die Auswertung liest die ganze Datei und soll keine laufende Aufnahme stören.
+        .task(id: "\(recording.url.path)\(recording.date)\(isRecording)") {
+            if !isRecording { library.analyze() }
+        }
     }
 
     private var positionBar: some View {

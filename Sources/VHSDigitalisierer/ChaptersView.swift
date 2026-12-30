@@ -58,7 +58,7 @@ struct ChaptersView: View {
     var body: some View {
         PlayerView(player: playback.player)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.black)
+            .background(.black, ignoresSafeAreaEdges: [.horizontal, .bottom])
             .inspector(isPresented: .constant(true)) {
                 VStack(spacing: 0) {
                     list

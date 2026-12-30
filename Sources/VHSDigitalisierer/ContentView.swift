@@ -16,7 +16,8 @@ struct ContentView: View {
             case .library: LibraryDetail(library: model.library, isRecording: model.status.isRecording)
             }
         }
-        .frame(minWidth: 1000, minHeight: 640)
+        // No minimum size here: with an inspector the layout of macOS 27 then never settles, and the app
+        // crashes on launch. The columns keep the window wide enough. scripts/bilder.sh checks this.
         .sheet(isPresented: $model.showsSetup, onDismiss: model.setupClosed) { SetupView(model: model) }
         // While the setup is open, it shows the messages itself.
         .alert(item: Binding { model.showsSetup ? nil : model.notice } set: { model.notice = $0 }) { notice in
@@ -29,30 +30,28 @@ struct CaptureView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        // No safeAreaInset here: together with the inspector and the minimum window size it sends
-        // the layout of macOS 27 into an endless loop, and the app crashes.
         VStack(spacing: 0) {
             picture
             RecordingBar(model: model)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
-            .background(.black)
-            // Auf dem schwarzen Grund des Videobilds sind helle Schrift und dunkles Glas gut lesbar.
-            .environment(\.colorScheme, .dark)
-            .navigationTitle("New Recording")
-            .inspector(isPresented: $model.showsSettings) {
-                SettingsPanel(model: model)
-                    .inspectorColumnWidth(min: 290, ideal: 320, max: 400)
-            }
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { model.showsSettings.toggle() } label: {
-                        Label("Settings", systemImage: "sidebar.trailing")
-                    }
-                    .help(model.showsSettings ? "Hide settings" : "Show settings")
+        .background(.black, ignoresSafeAreaEdges: [.horizontal, .bottom])
+        // Auf dem schwarzen Grund des Videobilds sind helle Schrift und dunkles Glas gut lesbar.
+        .environment(\.colorScheme, .dark)
+        .navigationTitle("New Recording")
+        .inspector(isPresented: $model.showsSettings) {
+            SettingsPanel(model: model)
+                .inspectorColumnWidth(min: 290, ideal: 320, max: 400)
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { model.showsSettings.toggle() } label: {
+                    Label("Settings", systemImage: "sidebar.trailing")
                 }
+                .help(model.showsSettings ? "Hide settings" : "Show settings")
             }
+        }
     }
 
     private var picture: some View {
@@ -157,10 +156,7 @@ struct RecordingBar: View {
                     systemImage: model.status.isRecording ? "stop.fill" : "record.circle")
                     .frame(minWidth: 100)
             }
-            .controlSize(.large)
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .tint(.red)
+            .buttonStyle(RecordButtonStyle())
             .disabled(!model.status.isRecording && !model.canRecord)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -199,6 +195,22 @@ struct RecordingBar: View {
         let rate = Int(model.status.framesPerSecond.rounded())
         let picture = Format.picture(width: model.status.width, height: model.status.height, rate: "\(rate)")
         return model.crop == .none ? picture : "\(picture), \(String(localized: "borders are cropped"))"
+    }
+}
+
+/// Red with a white label in every state. The system style turns a red tint on the dark bar into pale pink.
+struct RecordButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.medium)
+            .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.5))
+            .padding(.horizontal, 14)
+            .frame(height: 30)
+            .background(Color(red: 0.85, green: 0.12, blue: 0.14).opacity(isEnabled ? 1 : 0.35), in: Capsule())
+            .brightness(configuration.isPressed ? -0.12 : 0)
+            .contentShape(Capsule())
     }
 }
 
