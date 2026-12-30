@@ -9,7 +9,7 @@ struct VHSApp: App {
             ContentView(model: delegate.model)
                 .task {
                     #if DEBUG
-                    if let demo = Demo.current { return await demo.showOff() }
+                    if let demo = Demo.current { return await demo.showOff(delegate.model) }
                     #endif
                     await delegate.model.start()
                 }

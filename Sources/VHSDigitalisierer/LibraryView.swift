@@ -108,12 +108,13 @@ struct EnhanceView: View {
     @State private var showsOmitted = false
 
     var body: some View {
-        ComparisonView(comparison: library.comparison)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                positionBar
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-            }
+        // A stack instead of safeAreaInset, see CaptureView.
+        VStack(spacing: 0) {
+            ComparisonView(comparison: library.comparison)
+            positionBar
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+        }
             .background(.black)
             .environment(\.colorScheme, .dark)
             .inspector(isPresented: .constant(true)) {
@@ -139,6 +140,13 @@ struct EnhanceView: View {
     }
 
     private var options: some View {
+        VStack(spacing: 0) {
+            optionsForm
+            footer.padding(20)
+        }
+    }
+
+    private var optionsForm: some View {
         Form {
             Section("Refresh picture") {
                 Picker("Refresh picture", selection: $library.strength) {
@@ -164,7 +172,6 @@ struct EnhanceView: View {
         }
         .formStyle(.grouped)
         .disabled(library.isExporting)
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer.padding(20) }
     }
 
     private var omittedList: some View {

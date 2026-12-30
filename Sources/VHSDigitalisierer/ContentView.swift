@@ -27,12 +27,14 @@ struct CaptureView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        picture
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                RecordingBar(model: model)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-            }
+        // No safeAreaInset here: together with the inspector and the minimum window size it sends
+        // the layout of macOS 27 into an endless loop, and the app crashes.
+        VStack(spacing: 0) {
+            picture
+            RecordingBar(model: model)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+        }
             .background(.black)
             // Auf dem schwarzen Grund des Videobilds sind helle Schrift und dunkles Glas gut lesbar.
             .environment(\.colorScheme, .dark)
