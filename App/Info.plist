@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>de</string>
+	<key>CFBundleExecutable</key><string>VHSDigitalisierer</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundleIconName</key><string>AppIcon</string>
+	<key>CFBundleIdentifier</key><string>de.vhs-digitalisierer.app</string>
+	<key>CFBundleName</key><string>VHS Digitalisierer</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>1.4</string>
+	<key>CFBundleVersion</key><string>5</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.video</string>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>NSCameraUsageDescription</key><string>macOS behandelt den Video-Grabber wie eine Kamera. Ohne Freigabe kommt kein Bild vom Videorekorder an.</string>
+	<key>NSMicrophoneUsageDescription</key><string>macOS behandelt den Ton des Video-Grabbers wie ein Mikrofon. Ohne Freigabe werden Kassetten ohne Ton aufgenommen.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key><string>Damit kann die App fertige Videos in Apple Fotos ablegen. Sie sieht deine vorhandenen Fotos nicht.</string>
+	<key>NSCameraUseContinuityCameraDeviceType</key><true/>
+	<key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>

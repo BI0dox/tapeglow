@@ -1,0 +1,254 @@
+import AVFoundation
+import XCTest
+@testable import VHSKern
+
+final class EnhancementTests: XCTestCase {
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+
+    override func setUpWithError() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
+
+    // MARK: Bild
+
+    func testCalmsNoiseButKeepsPicture() throws {
+        for strength in [EnhancementStrength.gentle, .strong] {
+            let enhancer = try XCTUnwrap(PictureEnhancer(strength: strength, tones: .full))
+            var random = SystemRandomNumberGenerator()
+            let output = try buffer { _, _ in 0 }
+            var input = output
+            for _ in 0..<12 {
+                input = try buffer { _, _ in UInt8(120 + Int.random(in: -5...5, using: &random)) }
+                enhancer.process(input, into: output)
+            }
+            XCTAssertLessThan(spread(output), spread(input) * 0.75)
+            XCTAssertEqual(mean(output), 120, accuracy: 2)
+        }
+    }
+
+    func testMotionLeavesNoGhost() throws {
+        let enhancer = try XCTUnwrap(PictureEnhancer(strength: .strong, tones: .full))
+        let output = try buffer { _, _ in 0 }
+        for _ in 0..<5 { enhancer.process(try buffer { _, _ in 60 }, into: output) }
+        enhancer.process(try buffer { _, _ in 180 }, into: output)
+        XCTAssertEqual(mean(output), 180, accuracy: 1)
+    }
+
+    func testContrastStaysModest() throws {
+        let enhancer = try XCTUnwrap(PictureEnhancer(strength: .gentle, tones: ToneRange(black: 60, white: 120)))
+        let output = try buffer { _, _ in 0 }
+        enhancer.process(try buffer { x, _ in x < 60 ? 60 : 180 }, into: output)
+        let values = luma(output)
+        XCTAssertGreaterThan(values.min()!, 45)
+        XCTAssertLessThan(values.max()!, 205)
+    }
+
+    // MARK: Auswertung
+
+    func testFindsFilmsBetweenBlankParts() {
+        let blank: (Double) -> Bool = { $0 < 10 || (100...110).contains($0) || $0 == 150 || $0 > 190 }
+        let samples = stride(from: 0.0, to: 200, by: 2).map { (time: $0, isBlank: blank($0)) }
+        XCTAssertEqual(RecordingAnalysis.segments(samples: samples, duration: 200), [8...100, 110...192])
+        let empty = samples.map { (time: $0.time, isBlank: true) }
+        XCTAssertEqual(RecordingAnalysis.segments(samples: empty, duration: 200), [0...200])
+        let full = samples.map { (time: $0.time, isBlank: false) }
+        XCTAssertEqual(RecordingAnalysis.segments(samples: full, duration: 200), [0...200])
+    }
+
+    func testGainLiftsOnlyQuietSound() {
+        XCTAssertEqual(RecordingAnalysis.gain([-30, -30, -80]), pow(10, 0.5), accuracy: 0.01)
+        XCTAssertEqual(RecordingAnalysis.gain([-44, -44]), pow(10, 0.6), accuracy: 0.01)
+        XCTAssertEqual(RecordingAnalysis.gain([-10]), 1)
+        XCTAssertEqual(RecordingAnalysis.gain([]), 1)
+        XCTAssertLessThanOrEqual(PCM.limited(4), 1)
+        XCTAssertEqual(PCM.limited(-0.5), -0.5)
+    }
+
+    // MARK: Ganze Datei
+
+    func testAnalyzesAndExportsBothFilms() async throws {
+        // 6 s leer, 10 s Film, 10 s leer, 10 s Film, 6 s leer.
+        let isBlank: (Double) -> Bool = { $0 < 6 || (16..<26).contains($0) || $0 >= 36 }
+        let source = folder.appendingPathComponent("kassette.mp4")
+        try await record(to: source, seconds: 42, isBlank: isBlank)
+        let original = try Data(contentsOf: source)
+
+        let analysis = try await RecordingAnalysis.analyze(source)
+        XCTAssertEqual(analysis.segments.count, 2)
+        guard analysis.segments.count == 2 else { return }
+        for (segment, film) in zip(analysis.segments, [6.0...16.0, 26.0...36.0]) {
+            XCTAssertLessThanOrEqual(segment.lowerBound, film.lowerBound + 0.1)
+            XCTAssertGreaterThanOrEqual(segment.upperBound, film.upperBound - 0.1)
+            XCTAssertLessThan(segment.upperBound - segment.lowerBound, 15)
+        }
+        XCTAssertGreaterThan(analysis.gain, 1.5)
+
+        let options = ExportOptions(strength: .gentle, tones: analysis.tones, gain: analysis.gain)
+        for (index, segment) in analysis.segments.enumerated() {
+            let target = folder.appendingPathComponent("teil\(index).mp4")
+            try await RecordingExporter.export(source, range: segment, options: options, to: target)
+            let asset = AVURLAsset(url: target)
+            let duration = try await asset.load(.duration).seconds
+            XCTAssertEqual(duration, segment.upperBound - segment.lowerBound, accuracy: 0.3)
+            let tracks = try await asset.loadTracks(withMediaType: .video)
+            let size = try await XCTUnwrap(tracks.first).load(.naturalSize)
+            XCTAssertEqual(size.width / size.height, 4.0 / 3, accuracy: 0.02)
+            let audio = try await asset.loadTracks(withMediaType: .audio)
+            XCTAssertEqual(audio.count, 1)
+        }
+        XCTAssertEqual(try Data(contentsOf: source), original, "Das Original muss unverändert bleiben")
+
+        let pair = try await RecordingExporter.comparison(source, at: 10, strength: .gentle, tones: analysis.tones)
+        let images = try XCTUnwrap(pair)
+        XCTAssertEqual(Double(images.after.width) / Double(images.after.height), 4.0 / 3, accuracy: 0.02)
+        XCTAssertEqual(images.before.width, images.after.width)
+    }
+
+    func testPhoneVersionIsSmallAndCarriesDate() async throws {
+        let source = folder.appendingPathComponent("original.mp4")
+        try await record(to: source, seconds: 6) { _ in false }
+        let target = folder.appendingPathComponent("handy.mp4")
+        let date = try XCTUnwrap(RecordingInfo(year: 1994, month: 7, day: 3).date())
+        try await RecordingExporter.export(
+            source, range: 0...6, options: ExportOptions(isCompact: true, title: "Ostsee", date: date), to: target)
+        let asset = AVURLAsset(url: target)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let formats = try await XCTUnwrap(tracks.first).load(.formatDescriptions)
+        let size = CMVideoFormatDescriptionGetDimensions(try XCTUnwrap(formats.first))
+        // Die Quelle hat 180 × 144 Pixel und soll 4:3 zeigen.
+        XCTAssertEqual([size.width, size.height], [192, 144])
+        let items = try await asset.load(.metadata)
+        let titles = AVMetadataItem.metadataItems(from: items, filteredByIdentifier: .commonIdentifierTitle)
+        let title = try await titles.first?.load(.stringValue)
+        XCTAssertEqual(title, "Ostsee")
+        // MP4 führt das Datum als eigenes Feld, nicht als QuickTime-Aufnahmedatum.
+        let dates = AVMetadataItem.metadataItems(
+            from: items, filteredByIdentifier: AVMetadataIdentifier(rawValue: "uiso/date"))
+        let stored = try await dates.first?.load(.stringValue)
+        XCTAssertEqual(stored?.prefix(10), "1994-07-03")
+    }
+
+    func testCancelLeavesNoFile() async throws {
+        let source = folder.appendingPathComponent("quelle.mp4")
+        try await record(to: source, seconds: 20) { _ in false }
+        let target = folder.appendingPathComponent("abbruch.mp4")
+        let options = ExportOptions(strength: .strong, tones: .full, gain: 1)
+        let task = Task { try await RecordingExporter.export(source, range: 0...20, options: options, to: target) }
+        try await Task.sleep(for: .milliseconds(100))
+        task.cancel()
+        do {
+            try await task.value
+            XCTFail("Der Abbruch muss einen Fehler liefern")
+        } catch is CancellationError {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+    }
+
+    // MARK: Hilfen
+
+    /// Kleines Bild und wenige Bilder pro Sekunde, damit der Test schnell bleibt.
+    private func record(to url: URL, seconds: Int, isBlank: (Double) -> Bool) async throws {
+        let rate = 5
+        let blank = try buffer { _, _ in 30 }
+        let pictures = try (0..<4).map { step in
+            try buffer { x, y -> UInt8 in
+                let value: Int = 30 + (x * 2 + y + step * 15) % 170
+                return UInt8(value)
+            }
+        }
+        let videoFormat = try XCTUnwrap(CMSampleBufferGetFormatDescription(video(blank, frame: 0, rate: rate)))
+        let audioFormat = try XCTUnwrap(CMSampleBufferGetFormatDescription(audio(frame: 0, rate: rate, amplitude: 0)))
+        let writer = try RecordingWriter(url: url, videoFormat: videoFormat, audioFormat: audioFormat, settings: RecordingSettings())
+        for frame in 0..<(seconds * rate) {
+            let empty = isBlank(Double(frame) / Double(rate))
+            try writer.appendVideo(video(empty ? blank : pictures[frame % 4], frame: frame, rate: rate))
+            try writer.appendAudio(audio(frame: frame, rate: rate, amplitude: empty ? 0 : 1200))
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(writer.droppedFrames, 0)
+        try await writer.finish()
+    }
+
+    private func buffer(luma: (Int, Int) -> UInt8) throws -> CVPixelBuffer {
+        var created: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 180, 144, kCVPixelFormatType_422YpCbCr8, [
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+        ] as CFDictionary, &created)
+        let buffer = try XCTUnwrap(created)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self)
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        for y in 0..<144 {
+            for x in 0..<180 {
+                base[y * stride + x * 2] = 128
+                base[y * stride + x * 2 + 1] = luma(x, y)
+            }
+        }
+        return buffer
+    }
+
+    private func luma(_ buffer: CVPixelBuffer) -> [UInt8] {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self)
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        var values: [UInt8] = []
+        for y in 0..<144 { for x in 0..<180 { values.append(base[y * stride + x * 2 + 1]) } }
+        return values
+    }
+
+    private func mean(_ buffer: CVPixelBuffer) -> Double {
+        let values = luma(buffer)
+        return Double(values.reduce(0) { $0 + Int($1) }) / Double(values.count)
+    }
+
+    private func spread(_ buffer: CVPixelBuffer) -> Double {
+        let average = mean(buffer)
+        let values = luma(buffer)
+        let sum = values.reduce(0.0) { $0 + (Double($1) - average) * (Double($1) - average) }
+        return (sum / Double(values.count)).squareRoot()
+    }
+
+    private func video(_ image: CVPixelBuffer, frame: Int, rate: Int) throws -> CMSampleBuffer {
+        var format: CMVideoFormatDescription?
+        CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: image, formatDescriptionOut: &format)
+        var timing = CMSampleTimingInfo(
+            duration: CMTime(value: 1, timescale: CMTimeScale(rate)),
+            presentationTimeStamp: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(rate)), decodeTimeStamp: .invalid)
+        var sample: CMSampleBuffer?
+        CMSampleBufferCreateReadyWithImageBuffer(
+            allocator: nil, imageBuffer: image, formatDescription: try XCTUnwrap(format), sampleTiming: &timing,
+            sampleBufferOut: &sample)
+        return try XCTUnwrap(sample)
+    }
+
+    private func audio(frame: Int, rate: Int, amplitude: Double) throws -> CMSampleBuffer {
+        let count = 48_000 / rate
+        let samples = (0..<count).map { index -> Int16 in
+            let seconds = Double(frame * count + index) / 48_000
+            return Int16(amplitude * sin(seconds * 2 * Double.pi * 440))
+        }
+        var description = AudioStreamBasicDescription(
+            mSampleRate: 48_000, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked, mBytesPerPacket: 2,
+            mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
+        var format: CMAudioFormatDescription?
+        CMAudioFormatDescriptionCreate(
+            allocator: nil, asbd: &description, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil,
+            extensions: nil, formatDescriptionOut: &format)
+        var block: CMBlockBuffer?
+        CMBlockBufferCreateWithMemoryBlock(
+            allocator: nil, memoryBlock: nil, blockLength: count * 2, blockAllocator: nil, customBlockSource: nil,
+            offsetToData: 0, dataLength: count * 2, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
+        let data = try XCTUnwrap(block)
+        CMBlockBufferReplaceDataBytes(with: samples, blockBuffer: data, offsetIntoDestination: 0, dataLength: count * 2)
+        var sample: CMSampleBuffer?
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: nil, dataBuffer: data, formatDescription: try XCTUnwrap(format), sampleCount: count,
+            presentationTimeStamp: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(rate)), packetDescriptions: nil,
+            sampleBufferOut: &sample)
+        return try XCTUnwrap(sample)
+    }
+}

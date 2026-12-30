@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <path d="M216 512a86 86 0 1 1 172 0a86 86 0 1 1 -172 0ZM250 512a52 52 0 1 0 104 0a52 52 0 1 0 -104 0Z" fill="#FFFFFF"/>
+  <rect x="291" y="454" width="22" height="32" rx="7" transform="rotate(0 302 512)" fill="#FFFFFF"/>
+  <rect x="291" y="454" width="22" height="32" rx="7" transform="rotate(60 302 512)" fill="#FFFFFF"/>
+  <rect x="291" y="454" width="22" height="32" rx="7" transform="rotate(120 302 512)" fill="#FFFFFF"/>
+  <rect x="291" y="454" width="22" height="32" rx="7" transform="rotate(180 302 512)" fill="#FFFFFF"/>
+  <rect x="291" y="454" width="22" height="32" rx="7" transform="rotate(240 302 512)" fill="#FFFFFF"/>
+  <rect x="291" y="454" width="22" height="32" rx="7" transform="rotate(300 302 512)" fill="#FFFFFF"/>
+  <path d="M636 512a86 86 0 1 1 172 0a86 86 0 1 1 -172 0ZM670 512a52 52 0 1 0 104 0a52 52 0 1 0 -104 0Z" fill="#FFFFFF"/>
+  <rect x="711" y="454" width="22" height="32" rx="7" transform="rotate(0 722 512)" fill="#FFFFFF"/>
+  <rect x="711" y="454" width="22" height="32" rx="7" transform="rotate(60 722 512)" fill="#FFFFFF"/>
+  <rect x="711" y="454" width="22" height="32" rx="7" transform="rotate(120 722 512)" fill="#FFFFFF"/>
+  <rect x="711" y="454" width="22" height="32" rx="7" transform="rotate(180 722 512)" fill="#FFFFFF"/>
+  <rect x="711" y="454" width="22" height="32" rx="7" transform="rotate(240 722 512)" fill="#FFFFFF"/>
+  <rect x="711" y="454" width="22" height="32" rx="7" transform="rotate(300 722 512)" fill="#FFFFFF"/>
+</svg>

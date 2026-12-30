@@ -1,0 +1,306 @@
+import AVFoundation
+import CoreImage
+
+public struct ExportOptions: Sendable {
+    public var strength: EnhancementStrength
+    public var tones: ToneRange
+    public var gain: Float
+    /// Kleine Datei mit quadratischen Pixeln, die Handys und Messenger sicher abspielen.
+    public var isCompact: Bool
+    public var title: String?
+    public var date: Date?
+
+    /// Datenrate der kleinen Datei bei PAL-Größe.
+    static let compactVideoBitRate = 1_500_000
+    static let compactAudioBitRate = 128_000
+
+    public static func compactSize(ofSeconds seconds: Double) -> Int64 {
+        Int64(seconds * Double(compactVideoBitRate + compactAudioBitRate) / 8)
+    }
+
+    public init(
+        strength: EnhancementStrength = .off, tones: ToneRange = .full, gain: Float = 1, isCompact: Bool = false,
+        title: String? = nil, date: Date? = nil
+    ) {
+        self.isCompact = isCompact
+        self.title = title
+        self.date = date
+        self.strength = strength
+        self.tones = tones
+        self.gain = gain
+    }
+}
+
+/// Erstellt verbesserte Kopien. Die Originaldatei wird nur gelesen.
+public enum RecordingExporter {
+    private static let pixelFormat: [String: Any] = [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_422YpCbCr8,
+        kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+    ]
+
+    /// Schreibt den Abschnitt `range` (Sekunden) in eine neue Datei. Bei Fehler oder Abbruch bleibt keine halbe Datei zurück.
+    public static func export(
+        _ source: URL, range: ClosedRange<Double>, options: ExportOptions, to target: URL,
+        progress: @escaping @Sendable (Double) -> Void = { _ in }
+    ) async throws {
+        guard !FileManager.default.fileExists(atPath: target.path) else { throw CocoaError(.fileWriteFileExists) }
+        let asset = AVURLAsset(url: source)
+        guard let video = try await asset.loadTracks(withMediaType: .video).first,
+              let format = try await video.load(.formatDescriptions).first else { throw RecordingError.noPicture }
+        let audio = try await asset.loadTracks(withMediaType: .audio).first
+        let bitRate = try await video.load(.estimatedDataRate)
+        let frameRate = try await video.load(.nominalFrameRate)
+
+        let job = try Job(
+            asset: asset, video: video, audio: audio, format: format, bitRate: bitRate, frameRate: frameRate,
+            range: range, options: options, target: target, progress: progress)
+        do {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        continuation.resume(with: Result { try job.run() })
+                    }
+                }
+                try await job.finish()
+            } onCancel: {
+                job.cancel()
+            }
+            try Task.checkCancellation()
+        } catch {
+            job.abandon()
+            try? FileManager.default.removeItem(at: target)
+            throw error
+        }
+    }
+
+    /// Bild an der Stelle `time` vor und nach der Verbesserung.
+    public static func comparison(
+        _ source: URL, at time: Double, strength: EnhancementStrength, tones: ToneRange
+    ) async throws -> (before: CGImage, after: CGImage)? {
+        let asset = AVURLAsset(url: source)
+        guard let video = try await asset.loadTracks(withMediaType: .video).first,
+              let format = try await video.load(.formatDescriptions).first else { return nil }
+        let reader = try AVAssetReader(asset: asset)
+        // Die Rauschminderung braucht ein paar Bilder Vorlauf.
+        reader.timeRange = CMTimeRange(
+            start: CMTime(seconds: max(0, time - 0.5), preferredTimescale: 600),
+            end: CMTime(seconds: max(0.1, time + 0.05), preferredTimescale: 600))
+        let output = AVAssetReaderTrackOutput(track: video, outputSettings: pixelFormat)
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadCorruptFile) }
+
+        let enhancer = PictureEnhancer(strength: strength, tones: tones)
+        var last: CVPixelBuffer?
+        var enhanced: CVPixelBuffer?
+        while let sample = output.copyNextSampleBuffer() {
+            guard let image = CMSampleBufferGetImageBuffer(sample) else { continue }
+            if enhanced == nil {
+                CVPixelBufferCreate(
+                    nil, CVPixelBufferGetWidth(image), CVPixelBufferGetHeight(image), kCVPixelFormatType_422YpCbCr8,
+                    pixelFormat as CFDictionary, &enhanced)
+            }
+            if let enhancer, let enhanced { enhancer.process(image, into: enhanced) }
+            last = image
+        }
+        guard let last, let enhanced else { return nil }
+
+        let pixel = pixelAspect(format)
+        let context = CIContext()
+        func render(_ buffer: CVPixelBuffer) -> CGImage? {
+            let image = CIImage(cvPixelBuffer: buffer)
+                .transformed(by: CGAffineTransform(scaleX: CGFloat(pixel.horizontal) / CGFloat(pixel.vertical), y: 1))
+            return context.createCGImage(image, from: image.extent.integral)
+        }
+        guard let before = render(last), let after = render(enhancer == nil ? last : enhanced) else { return nil }
+        return (before, after)
+    }
+
+    private static func metadata(title: String?, date: Date?) -> [AVMetadataItem] {
+        func item(_ identifier: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
+            let item = AVMutableMetadataItem()
+            item.identifier = identifier
+            item.value = value as NSString
+            item.dataType = kCMMetadataBaseDataType_UTF8 as String
+            item.extendedLanguageTag = "und"
+            return item
+        }
+        var items: [AVMetadataItem] = []
+        if let title, !title.isEmpty { items.append(item(.commonIdentifierTitle, title)) }
+        if let date { items.append(item(.commonIdentifierCreationDate, ISO8601DateFormatter().string(from: date))) }
+        return items
+    }
+
+    static func pixelAspect(_ format: CMFormatDescription) -> (horizontal: Int, vertical: Int) {
+        guard let values = CMFormatDescriptionGetExtension(
+            format, extensionKey: kCMFormatDescriptionExtension_PixelAspectRatio) as? [String: Any],
+            let horizontal = values[kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing as String] as? Int,
+            let vertical = values[kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing as String] as? Int,
+            horizontal > 0, vertical > 0 else { return (1, 1) }
+        return (horizontal, vertical)
+    }
+
+    /// Ein laufender Export. `run` arbeitet auf einem einzigen Thread; nur `cancel` kommt von außen.
+    private final class Job: @unchecked Sendable {
+        private let reader: AVAssetReader
+        private let writer: AVAssetWriter
+        private let videoOutput: AVAssetReaderTrackOutput
+        private let videoInput: AVAssetWriterInput
+        private let adaptor: AVAssetWriterInputPixelBufferAdaptor
+        private var audioOutput: AVAssetReaderTrackOutput?
+        private var audioInput: AVAssetWriterInput?
+        private let enhancer: PictureEnhancer?
+        private let gain: Float
+        private let range: CMTimeRange
+        private let progress: @Sendable (Double) -> Void
+        private let lock = NSLock()
+        private var isCancelled = false
+
+        init(
+            asset: AVAsset, video: AVAssetTrack, audio: AVAssetTrack?, format: CMFormatDescription, bitRate: Float,
+            frameRate: Float, range: ClosedRange<Double>, options: ExportOptions, target: URL,
+            progress: @escaping @Sendable (Double) -> Void
+        ) throws {
+            self.range = CMTimeRange(
+                start: CMTime(seconds: range.lowerBound, preferredTimescale: 600),
+                end: CMTime(seconds: range.upperBound, preferredTimescale: 600))
+            self.progress = progress
+            gain = options.gain
+            enhancer = PictureEnhancer(strength: options.strength, tones: options.tones)
+
+            reader = try AVAssetReader(asset: asset)
+            reader.timeRange = self.range
+            videoOutput = AVAssetReaderTrackOutput(track: video, outputSettings: RecordingExporter.pixelFormat)
+            videoOutput.alwaysCopiesSampleData = false
+            reader.add(videoOutput)
+
+            writer = try AVAssetWriter(outputURL: target, fileType: .mp4)
+            writer.shouldOptimizeForNetworkUse = true
+            writer.metadata = RecordingExporter.metadata(title: options.title, date: options.date)
+            let size = CMVideoFormatDescriptionGetDimensions(format)
+            var pixel = RecordingExporter.pixelAspect(format)
+            var width = Int(size.width)
+            var height = Int(size.height)
+            var rate = max(3_000_000, Int(bitRate))
+            if options.isCompact {
+                let scale = min(1, 720 / Double(height))
+                width = Int((Double(width * pixel.horizontal) / Double(pixel.vertical) * scale / 2).rounded()) * 2
+                height = Int((Double(height) * scale / 2).rounded()) * 2
+                pixel = (1, 1)
+                rate = Int(Double(ExportOptions.compactVideoBitRate) * Double(width * height) / Double(768 * 576))
+            }
+            let isHEVC = !options.isCompact && CMFormatDescriptionGetMediaSubType(format) == kCMVideoCodecType_HEVC
+            var compression: [String: Any] = [
+                AVVideoAverageBitRateKey: rate,
+                AVVideoMaxKeyFrameIntervalDurationKey: 2,
+                AVVideoExpectedSourceFrameRateKey: max(1, Int(frameRate.rounded())),
+                AVVideoPixelAspectRatioKey: [
+                    AVVideoPixelAspectRatioHorizontalSpacingKey: pixel.horizontal,
+                    AVVideoPixelAspectRatioVerticalSpacingKey: pixel.vertical,
+                ],
+            ]
+            if !isHEVC { compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel }
+            videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
+                AVVideoCodecKey: isHEVC ? AVVideoCodecType.hevc : .h264,
+                AVVideoWidthKey: width, AVVideoHeightKey: height,
+                AVVideoScalingModeKey: AVVideoScalingModeResize,
+                AVVideoCompressionPropertiesKey: compression,
+            ])
+            videoInput.expectsMediaDataInRealTime = false
+            var attributes = RecordingExporter.pixelFormat
+            attributes[kCVPixelBufferWidthKey as String] = Int(size.width)
+            attributes[kCVPixelBufferHeightKey as String] = Int(size.height)
+            adaptor = AVAssetWriterInputPixelBufferAdaptor(
+                assetWriterInput: videoInput, sourcePixelBufferAttributes: attributes)
+            writer.add(videoInput)
+
+            if let audio {
+                let output = AVAssetReaderTrackOutput(track: audio, outputSettings: PCM.settings)
+                reader.add(output)
+                let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: PCM.sampleRate,
+                    AVNumberOfChannelsKey: PCM.channels, AVEncoderBitRateKey: options.isCompact ? ExportOptions.compactAudioBitRate : RecordingSettings.audioBitRate,
+                ])
+                input.expectsMediaDataInRealTime = false
+                writer.add(input)
+                audioOutput = output
+                audioInput = input
+            }
+        }
+
+        func cancel() {
+            lock.lock()
+            isCancelled = true
+            lock.unlock()
+        }
+
+        private var cancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return isCancelled
+        }
+
+        func run() throws {
+            guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadCorruptFile) }
+            guard writer.startWriting() else { throw failure }
+            writer.startSession(atSourceTime: range.start)
+            var videoDone = false
+            var audioDone = audioInput == nil
+            while !videoDone || !audioDone {
+                if cancelled { throw CancellationError() }
+                guard writer.status == .writing else { throw failure }
+                var didWork = false
+                if !videoDone, videoInput.isReadyForMoreMediaData {
+                    didWork = true
+                    videoDone = try autoreleasepool { try !copyVideo() }
+                    if videoDone { videoInput.markAsFinished() }
+                }
+                if !audioDone, let audioInput, let audioOutput, audioInput.isReadyForMoreMediaData {
+                    didWork = true
+                    try autoreleasepool {
+                        if let sample = audioOutput.copyNextSampleBuffer() {
+                            PCM.amplify(sample, by: gain)
+                            guard audioInput.append(sample) else { throw failure }
+                        } else {
+                            audioInput.markAsFinished()
+                            audioDone = true
+                        }
+                    }
+                }
+                if !didWork { usleep(2_000) }
+            }
+            guard reader.status == .completed else { throw reader.error ?? CocoaError(.fileReadCorruptFile) }
+        }
+
+        private func copyVideo() throws -> Bool {
+            guard let sample = videoOutput.copyNextSampleBuffer() else { return false }
+            guard let image = CMSampleBufferGetImageBuffer(sample) else { return true }
+            let time = CMSampleBufferGetPresentationTimeStamp(sample)
+            var frame = image
+            if let enhancer {
+                var created: CVPixelBuffer?
+                if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &created) }
+                guard let created else { throw RecordingError.writeFailed("zu wenig Arbeitsspeicher") }
+                enhancer.process(image, into: created)
+                frame = created
+            }
+            guard adaptor.append(frame, withPresentationTime: time) else { throw failure }
+            progress(min(1, max(0, CMTimeSubtract(time, range.start).seconds / max(0.001, range.duration.seconds))))
+            return true
+        }
+
+        func finish() async throws {
+            writer.endSession(atSourceTime: range.end)
+            await writer.finishWriting()
+            guard writer.status == .completed else { throw failure }
+        }
+
+        func abandon() {
+            if reader.status == .reading { reader.cancelReading() }
+            if writer.status == .writing { writer.cancelWriting() }
+        }
+
+        private var failure: RecordingError {
+            .writeFailed(writer.error?.localizedDescription ?? "unbekannter Fehler")
+        }
+    }
+}

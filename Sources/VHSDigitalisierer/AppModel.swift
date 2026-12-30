@@ -1,0 +1,332 @@
+import AppKit
+import AVFoundation
+import VHSKern
+
+@MainActor
+final class AppModel: ObservableObject {
+    enum Access { case unknown, granted, denied }
+
+    struct Notice: Identifiable {
+        let id = UUID()
+        let title: String
+        let text: String
+    }
+
+    enum Page { case capture, library }
+
+    let engine = CaptureEngine()
+    let library: LibraryModel
+
+    @Published var page = Page.capture
+
+    @Published var access = Access.unknown
+    @Published var videoDevices: [DeviceInfo] = []
+    @Published var audioDevices: [DeviceInfo] = []
+    @Published var formats: [CaptureFormat] = []
+    @Published var status = CaptureEngine.Status()
+    @Published var notice: Notice?
+    @Published var lastRecording: URL?
+    @Published var freeSpace: Int64?
+
+    @Published var videoID: String? { didSet { if videoID != oldValue { videoDeviceChanged() } } }
+    @Published var audioID: String? { didSet { if audioID != oldValue { reconfigure() } } }
+    @Published var formatIndex: Int? { didSet { if formatIndex != oldValue { reconfigure() } } }
+
+    @Published var title = ""
+    @Published var folder: URL { didSet { store(folder.path, "folder"); refreshFreeSpace() } }
+    @Published var codec: VideoCodec { didSet { store(codec.rawValue, "codec") } }
+    @Published var quality: Quality { didSet { store(quality.rawValue, "quality") } }
+    @Published var aspect: PictureAspect { didSet { store(aspect.rawValue, "aspect") } }
+    @Published var deinterlace: Bool { didSet { store(deinterlace, "deinterlace") } }
+    @Published var bottomFieldFirst: Bool { didSet { store(bottomFieldFirst, "bottomFieldFirst") } }
+    @Published var crop: CropMargins {
+        didSet { store([crop.left, crop.top, crop.right, crop.bottom], "crop") }
+    }
+    @Published var isDetectingBorders = false
+    @Published var stereoRepair: Bool {
+        didSet { store(stereoRepair, "stereoRepair"); engine.setStereoRepair(stereoRepair) }
+    }
+    @Published var monitorVolume: Double {
+        didSet { store(monitorVolume, "monitorVolume"); engine.setMonitorVolume(Float(monitorVolume)) }
+    }
+    /// 0 schaltet die Funktion ab.
+    @Published var stopAfterMinutes: Int { didSet { store(stopAfterMinutes, "stopAfterMinutes") } }
+    @Published var stopWhenIdle: Bool { didSet { store(stopWhenIdle, "stopWhenIdle") } }
+
+    static let idleLimit: Double = 5 * 60
+    static let minimumFreeSpace: Int64 = 2_000_000_000
+
+    private let defaults: UserDefaults
+    private var timer: Timer?
+    private var activity: NSObjectProtocol?
+    private(set) var recordingURL: URL?
+    private var stopReason: String?
+    private var recordingTitle = ""
+    private var isStopping = false
+    private var isUpdatingDevices = false
+    private var needsReconfigure = false
+    private var reconnectAttempts = 0
+    private var lastSpaceCheck = Date.distantPast
+    private var onIdle: [() -> Void] = []
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        library = LibraryModel(defaults: defaults)
+        let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser
+        folder = defaults.string(forKey: "folder").map { URL(fileURLWithPath: $0, isDirectory: true) } ?? movies
+        codec = defaults.string(forKey: "codec").flatMap(VideoCodec.init) ?? .h264
+        quality = defaults.string(forKey: "quality").flatMap(Quality.init) ?? .high
+        aspect = defaults.string(forKey: "aspect").flatMap(PictureAspect.init) ?? .standard
+        deinterlace = defaults.bool(forKey: "deinterlace")
+        bottomFieldFirst = defaults.bool(forKey: "bottomFieldFirst")
+        let edges = defaults.array(forKey: "crop") as? [Int] ?? []
+        crop = edges.count == 4
+            ? CropMargins(left: edges[0], top: edges[1], right: edges[2], bottom: edges[3]) : .none
+        stereoRepair = defaults.object(forKey: "stereoRepair") as? Bool ?? true
+        monitorVolume = defaults.object(forKey: "monitorVolume") as? Double ?? 0.5
+        stopAfterMinutes = defaults.integer(forKey: "stopAfterMinutes")
+        stopWhenIdle = defaults.object(forKey: "stopWhenIdle") as? Bool ?? true
+    }
+
+    private func store(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }
+
+    // MARK: Start
+
+    func start() async {
+        guard timer == nil else { return }
+        engine.onEvent = { [weak self] event in
+            MainActor.assumeIsolated { self?.handle(event) }
+        }
+        engine.setMonitorVolume(Float(monitorVolume))
+        engine.setStereoRepair(stereoRepair)
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        let result = await CaptureEngine.requestAccess()
+        access = result.video && result.audio ? .granted : .denied
+        if access == .granted { refreshDevices() }
+    }
+
+    // MARK: Geräte
+
+    var selectedVideo: DeviceInfo? { videoDevices.first { $0.id == videoID } }
+
+    func refreshDevices() {
+        guard access == .granted else { return }
+        isUpdatingDevices = true
+        videoDevices = CaptureEngine.videoDevices()
+        audioDevices = CaptureEngine.audioDevices()
+        let oldVideo = videoID
+        let oldAudio = audioID
+        if !videoDevices.contains(where: { $0.id == videoID }) { videoID = videoDevices.first?.id }
+        if videoID != oldVideo || !audioDevices.contains(where: { $0.id == audioID }) { matchAudio() }
+        isUpdatingDevices = false
+        if videoID != oldVideo || audioID != oldAudio { reconfigure() }
+    }
+
+    private func videoDeviceChanged() {
+        formats = videoID.map(CaptureEngine.formats(ofDevice:)) ?? []
+        let wasUpdating = isUpdatingDevices
+        isUpdatingDevices = true
+        formatIndex = nil
+        if !wasUpdating { matchAudio() }
+        isUpdatingDevices = wasUpdating
+        reconfigure()
+    }
+
+    private func matchAudio() {
+        audioID = selectedVideo.flatMap { DeviceMatching.audioDevice(for: $0, among: audioDevices)?.id }
+    }
+
+    private func reconfigure() {
+        guard !isUpdatingDevices, access == .granted else { return }
+        guard !status.isRecording else {
+            needsReconfigure = true
+            return
+        }
+        needsReconfigure = false
+        engine.configure(videoID: videoID, audioID: audioID, formatIndex: formatIndex)
+    }
+
+    /// Verbindet nach einem Abbruch neu, höchstens dreimal ohne Bild dazwischen.
+    private func reconnect() {
+        needsReconfigure = true
+        // Nach einer Aufnahme übernimmt das `recordingEnded`.
+        guard !status.isRecording, reconnectAttempts < 3 else { return }
+        reconnectAttempts += 1
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard needsReconfigure else { return }
+            refreshDevices()
+            if needsReconfigure { reconfigure() }
+        }
+    }
+
+    // MARK: Aufnahme
+
+    /// Beides zugleich könnte Bilder kosten, deshalb wartet die Aufnahme auf eine laufende Verbesserung.
+    var canRecord: Bool { status.hasPicture && !status.isRecording && !isStopping && !library.isBusy }
+
+    var settings: RecordingSettings {
+        RecordingSettings(
+            codec: codec, quality: quality, aspect: aspect, deinterlace: deinterlace, bottomFieldFirst: bottomFieldFirst,
+            crop: crop)
+    }
+
+    func detectBorders() {
+        guard status.hasPicture, !status.isRecording else { return }
+        isDetectingBorders = true
+        engine.detectBorders()
+    }
+
+    /// Wie viele Stunden Aufnahme noch auf den Datenträger passen.
+    var remainingHours: Double? {
+        guard let freeSpace else { return nil }
+        let width = status.width > 0 ? status.width : 720
+        let height = status.height > 0 ? status.height : 576
+        return Double(max(0, freeSpace - Self.minimumFreeSpace)) / Double(settings.bytesPerHour(width: width, height: height))
+    }
+
+    func toggleRecording() {
+        if status.isRecording { stopRecording(reason: nil) } else { startRecording() }
+    }
+
+    private func startRecording() {
+        guard canRecord else { return }
+        refreshFreeSpace()
+        guard FileManager.default.isWritableFile(atPath: folder.path) else {
+            notice = Notice(title: "Ordner nicht beschreibbar", text: "Bitte einen anderen Speicherort wählen.")
+            return
+        }
+        if let freeSpace, freeSpace < Self.minimumFreeSpace {
+            notice = Notice(title: "Zu wenig Speicherplatz", text: "Bitte Platz schaffen oder einen anderen Speicherort wählen.")
+            return
+        }
+        stopReason = nil
+        let url = FileNaming.freeVideoURL(in: folder, baseName: FileNaming.baseName(title: title, date: Date()))
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleSystemSleepDisabled, .idleDisplaySleepDisabled], reason: "VHS-Aufnahme läuft")
+        engine.startRecording(to: url, settings: settings)
+        recordingURL = url
+        recordingTitle = title
+        library.cancelAnalysis()
+        status.isRecording = true
+    }
+
+    func stopRecording(reason: String?) {
+        guard status.isRecording, !isStopping else { return }
+        isStopping = true
+        stopReason = reason
+        engine.stopRecording()
+    }
+
+    func showLastRecording() {
+        library.refresh(folder: folder, recording: recordingURL)
+        library.selection = lastRecording
+        page = .library
+    }
+
+    /// Beendet eine laufende Aufnahme und ruft danach `action` auf.
+    func finishThen(_ action: @escaping () -> Void) {
+        guard status.isRecording else { return action() }
+        onIdle.append(action)
+        stopRecording(reason: nil)
+    }
+
+    private func tick() {
+        let fresh = engine.status
+        // Zwischen Klick und Start der Aufnahme meldet die Engine noch den alten Stand.
+        let pendingStart = status.isRecording && activity != nil && !fresh.isRecording
+        status = fresh
+        if pendingStart { status.isRecording = true }
+
+        if fresh.hasPicture { reconnectAttempts = 0 } else { isDetectingBorders = false }
+        if Date().timeIntervalSince(lastSpaceCheck) > 5 { refreshFreeSpace() }
+        guard fresh.isRecording, !isStopping else { return }
+        if stopAfterMinutes > 0, fresh.duration >= Double(stopAfterMinutes * 60) {
+            stopRecording(reason: "Die eingestellte Zeit von \(stopAfterMinutes) Minuten ist erreicht.")
+        } else if stopWhenIdle, fresh.idleSeconds >= Self.idleLimit {
+            stopRecording(reason: "Fünf Minuten lang kam weder Bild noch Ton. Die Kassette ist vermutlich zu Ende.")
+        } else if let freeSpace, freeSpace < Self.minimumFreeSpace {
+            stopRecording(reason: "Der Speicherplatz ist fast aufgebraucht.")
+        }
+    }
+
+    private func handle(_ event: CaptureEngine.Event) {
+        switch event {
+        case .finished(let url, let losses):
+            lastRecording = url
+            // Der Titel gehört zu dieser Kassette, nicht zur nächsten.
+            if title == recordingTitle { title = "" }
+            recordingEnded()
+            library.refresh(folder: folder, recording: nil)
+            let text = [stopReason, losses.summary.map { "\($0) Sieh dir die Datei an und nimm die Kassette bei Bedarf noch einmal auf." }]
+                .compactMap { $0 }.joined(separator: "\n\n")
+            if !text.isEmpty { notice = Notice(title: "Aufnahme beendet und gespeichert", text: text) }
+            stopReason = nil
+        case .failed(let text):
+            recordingEnded()
+            notice = Notice(title: "Es gab ein Problem", text: text)
+        case .problem(let text):
+            notice = Notice(title: "Es gab ein Problem", text: text)
+        case .connectionLost(let text):
+            notice = Notice(title: "Es gab ein Problem", text: "\(text)\n\nDie App versucht, sich neu zu verbinden.")
+            reconnect()
+        case .deviceLost(let name):
+            // Auch bei kurzem Wackelkontakt, nach dem dasselbe Gerät sofort wieder da ist.
+            reconnect()
+            notice = Notice(
+                title: "Gerät getrennt",
+                text: "„\(name)“ ist nicht mehr verbunden. Eine laufende Aufnahme wurde bis hierhin gespeichert.")
+        case .bordersDetected(let found):
+            guard isDetectingBorders else { return }
+            isDetectingBorders = false
+            // Die Ränder einer laufenden Aufnahme stehen fest.
+            guard !status.isRecording else { return }
+            if let found {
+                crop = found
+                if found == .none { notice = Notice(title: "Keine schwarzen Ränder gefunden", text: "Du kannst die Werte trotzdem von Hand einstellen.") }
+            } else {
+                notice = Notice(title: "Das Bild ist zu dunkel", text: "Spiele eine helle Szene ab und versuche es noch einmal.")
+            }
+        case .devicesChanged:
+            refreshDevices()
+        }
+    }
+
+    private func recordingEnded() {
+        isStopping = false
+        status.isRecording = false
+        recordingURL = nil
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
+        refreshFreeSpace()
+        // Geräteänderungen während der Aufnahme nachholen.
+        refreshDevices()
+        if needsReconfigure { reconfigure() }
+        let actions = onIdle
+        onIdle = []
+        actions.forEach { $0() }
+    }
+
+    func refreshFreeSpace() {
+        lastSpaceCheck = Date()
+        // Neue URL, weil URL-Objekte gelesene Werte zwischenspeichern.
+        let fresh = URL(fileURLWithPath: folder.path, isDirectory: true)
+        let values = try? fresh.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        freeSpace = values?.volumeAvailableCapacity.map(Int64.init)
+    }
+
+    func chooseFolder() {
+        // Der freie Platz wird während der Aufnahme für diesen Ordner überwacht.
+        guard !status.isRecording else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = folder
+        panel.prompt = "Auswählen"
+        if panel.runModal() == .OK, let url = panel.url { folder = url }
+    }
+}

@@ -1,0 +1,225 @@
+import AVFoundation
+import VHSKern
+import XCTest
+@testable import VHSDigitalisierer
+
+/// Fehler aus der Prüfung von Version 1.3, die nicht wiederkommen sollen.
+@MainActor
+final class RegressionTests: XCTestCase {
+    private let folder = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Movies/test-\(UUID().uuidString)", isDirectory: true)
+
+    override func setUp() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws { try FileManager.default.removeItem(at: folder) }
+
+    private func model() -> AppModel {
+        let model = AppModel(defaults: UserDefaults(suiteName: "test-\(UUID().uuidString)")!)
+        model.folder = folder
+        return model
+    }
+
+    private func wait(_ seconds: Double = 60, until done: () -> Bool) async throws {
+        let end = Date().addingTimeInterval(seconds)
+        while !done(), Date() < end { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(done(), "Zeitüberschreitung")
+    }
+
+    private func length(_ url: URL?) async throws -> Double {
+        guard let url else { return -1 }
+        return try await AVURLAsset(url: url).load(.duration).seconds
+    }
+
+    func testSameNameAfterDeleting() async throws {
+        let library = model().library
+        let url = folder.appendingPathComponent("Urlaub.mp4")
+        try await record(url, seconds: 4)
+        library.refresh(folder: folder, recording: nil)
+        library.analyze()
+        try await wait { library.analysis != nil && library.durations.count == 1 }
+        try FileManager.default.removeItem(at: url)
+        try await record(url, seconds: 12)
+        library.refresh(folder: folder, recording: nil)
+        library.analyze()
+        try await wait { library.analysis != nil && library.durations.count == 1 }
+        let real = try await length(url)
+        library.export()
+        try await wait { !library.isExporting }
+        let better = try await length(library.results.first)
+        library.createPhoneVersion()
+        try await wait { !library.isExporting }
+        let phone = try await length(library.phoneVersion)
+        XCTAssertEqual(real, 12, accuracy: 0.2)
+        XCTAssertEqual(better, 12, accuracy: 0.3)
+        XCTAssertEqual(phone, 12, accuracy: 0.3)
+    }
+
+    func testNewVideoAvoidsNamesWithArchiveEntries() throws {
+        let old = folder.appendingPathComponent("Urlaub.mp4")
+        XCTAssertEqual(FileNaming.freeVideoURL(in: folder, baseName: "Urlaub").lastPathComponent, "Urlaub.mp4")
+        try ArchiveStore(folder: folder).save(RecordingInfo(title: "Ostsee"), for: old)
+        XCTAssertEqual(FileNaming.freeVideoURL(in: folder, baseName: "Urlaub").lastPathComponent, "Urlaub (2).mp4")
+    }
+
+    func testOmittedParts() {
+        let library = model().library
+        library.analysis = RecordingAnalysis(duration: 100, segments: [10...40, 50...90], tones: .full, gain: 1)
+        XCTAssertEqual(library.omitted, [0...10, 90...100])
+        library.splits = true
+        XCTAssertEqual(library.omitted, [0...10, 40...50, 90...100])
+        library.splits = false
+        library.trims = false
+        XCTAssertEqual(library.omitted, [])
+    }
+
+    func testLossSummary() {
+        XCTAssertNil(CaptureEngine.Losses(frames: 2, audioSeconds: 0.02).summary)
+        XCTAssertEqual(
+            CaptureEngine.Losses(frames: 12, audioSeconds: 1.5).summary,
+            "Unterwegs sind 12 Bilder und 1,5 Sekunden Ton verloren gegangen.")
+    }
+
+    func testPhoneVersionOfOtherRecording() async throws {
+        let model = model()
+        let library = model.library
+        let a = folder.appendingPathComponent("A.mp4")
+        let b = folder.appendingPathComponent("B.mp4")
+        try await record(a, seconds: 15)
+        try await record(b, seconds: 2)
+        library.refresh(folder: folder, recording: nil)
+        library.selection = library.recordings.first { $0.name == "A" }?.url
+        try await wait { library.durations.count == 2 }
+        library.createPhoneVersion()
+        model.lastRecording = b
+        model.showLastRecording()
+        let running = library.isExporting
+        try await wait { !library.isExporting }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(running, "Die Kopie muss beim Wechsel noch laufen")
+        XCTAssertEqual(library.selected?.name, "B")
+        XCTAssertNil(library.phoneVersion)
+        library.selection = library.recordings.first { $0.name == "A" }?.url
+        XCTAssertEqual(library.phoneVersion?.lastPathComponent, "A – fürs Handy.mp4")
+    }
+
+    func testSoundAfterGap() async throws {
+        // Ein Piepton bei 8,0 s; davor fehlen Tonstücke.
+        let cases: [(lost: Double, skips: (Int) -> Bool)] = [
+            (0, { _ in false }),
+            (2, { (75..<125).contains($0) }),
+            (0.8, { $0 >= 40 && $0 < 140 && $0 % 5 == 0 }),
+        ]
+        for (index, item) in cases.enumerated() {
+            let url = folder.appendingPathComponent("ton\(index).mp4")
+            let lost = try await record(url, seconds: 10, skipsAudio: item.skips) { (200..<210).contains($0) ? 9000 : 0 }
+            XCTAssertEqual(lost, item.lost, accuracy: 0.01)
+            let start = try await beep(url)
+            XCTAssertEqual(start, 8, accuracy: 0.03, "Fall \(index)")
+        }
+    }
+
+    private func beep(_ url: URL) async throws -> Double {
+        let asset = AVURLAsset(url: url)
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        let track = try XCTUnwrap(tracks.first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ])
+        reader.add(output)
+        reader.startReading()
+        while let sample = output.copyNextSampleBuffer() {
+            guard let block = CMSampleBufferGetDataBuffer(sample) else { continue }
+            var values = [Int16](repeating: 0, count: CMBlockBufferGetDataLength(block) / 2)
+            CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: values.count * 2, destination: &values)
+            if let hit = values.firstIndex(where: { abs(Int($0)) > 2000 }) {
+                let start = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                return start + Double(hit) / 48_000
+            }
+        }
+        return -1
+    }
+
+    /// Liefert die Sekunden Ton, die der Schreiber als verloren meldet.
+    @discardableResult
+    private func record(
+        _ url: URL, seconds: Int, skipsAudio: (Int) -> Bool = { _ in false }, amplitude: (Int) -> Double = { _ in 3000 }
+    ) async throws -> Double {
+        let pictures = try (0..<4).map(picture)
+        let writer = try RecordingWriter(
+            url: url, videoFormat: try XCTUnwrap(CMSampleBufferGetFormatDescription(video(pictures[0], 0))),
+            audioFormat: try XCTUnwrap(CMSampleBufferGetFormatDescription(audio(0, 0))), settings: RecordingSettings())
+        for frame in 0..<(seconds * 25) {
+            try writer.appendVideo(video(pictures[frame % 4], frame))
+            if !skipsAudio(frame) { try writer.appendAudio(audio(frame, amplitude(frame))) }
+            try await Task.sleep(for: .milliseconds(8))
+        }
+        try await writer.finish()
+        return writer.lostAudioSeconds
+    }
+
+    private func picture(_ step: Int) throws -> CVPixelBuffer {
+        var created: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 180, 144, kCVPixelFormatType_422YpCbCr8, [
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+        ] as CFDictionary, &created)
+        let buffer = try XCTUnwrap(created)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self)
+        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        for y in 0..<144 {
+            for x in 0..<180 {
+                let value: Int = 30 + (x * 2 + y + step * 15) % 170
+                base[y * stride + x * 2] = 128
+                base[y * stride + x * 2 + 1] = UInt8(value)
+            }
+        }
+        return buffer
+    }
+
+    private func video(_ image: CVPixelBuffer, _ frame: Int) throws -> CMSampleBuffer {
+        var format: CMVideoFormatDescription?
+        CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: image, formatDescriptionOut: &format)
+        var timing = CMSampleTimingInfo(
+            duration: CMTime(value: 1, timescale: 25), presentationTimeStamp: CMTime(value: CMTimeValue(frame), timescale: 25),
+            decodeTimeStamp: .invalid)
+        var sample: CMSampleBuffer?
+        CMSampleBufferCreateReadyWithImageBuffer(
+            allocator: nil, imageBuffer: image, formatDescription: try XCTUnwrap(format), sampleTiming: &timing,
+            sampleBufferOut: &sample)
+        return try XCTUnwrap(sample)
+    }
+
+    private func audio(_ frame: Int, _ amplitude: Double) throws -> CMSampleBuffer {
+        let count = 1920
+        let samples = (0..<count).map { index -> Int16 in
+            let seconds = Double(frame * count + index) / 48_000
+            return Int16(amplitude * sin(seconds * 2 * Double.pi * 440))
+        }
+        var description = AudioStreamBasicDescription(
+            mSampleRate: 48_000, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked, mBytesPerPacket: 2,
+            mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
+        var format: CMAudioFormatDescription?
+        CMAudioFormatDescriptionCreate(
+            allocator: nil, asbd: &description, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil,
+            extensions: nil, formatDescriptionOut: &format)
+        var block: CMBlockBuffer?
+        CMBlockBufferCreateWithMemoryBlock(
+            allocator: nil, memoryBlock: nil, blockLength: count * 2, blockAllocator: nil, customBlockSource: nil,
+            offsetToData: 0, dataLength: count * 2, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
+        let data = try XCTUnwrap(block)
+        CMBlockBufferReplaceDataBytes(with: samples, blockBuffer: data, offsetIntoDestination: 0, dataLength: count * 2)
+        var sample: CMSampleBuffer?
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: nil, dataBuffer: data, formatDescription: try XCTUnwrap(format), sampleCount: count,
+            presentationTimeStamp: CMTime(value: CMTimeValue(frame), timescale: 25), packetDescriptions: nil,
+            sampleBufferOut: &sample)
+        return try XCTUnwrap(sample)
+    }
+}
