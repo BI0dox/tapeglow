@@ -9,6 +9,8 @@ struct VHSApp: App {
             ContentView(model: delegate.model)
                 .task { await clearFirstFocus() }
                 .task {
+                    // macOS puts the cursor into the title field, selects its text and scrolls the settings.
+                    NSApp.keyWindow?.makeFirstResponder(nil)
                     #if DEBUG
                     if let demo = Demo.current { return await demo.showOff(delegate.model) }
                     #endif
@@ -18,9 +20,10 @@ struct VHSApp: App {
         .defaultSize(width: 1240, height: 780)
         .commands {
             SidebarCommands()
+            CommandGroup(after: .appInfo) { UpdateCommand(updater: delegate.updater) }
             CommandMenu("Recording") { RecordingCommands(model: delegate.model) }
         }
-        Settings { LanguageSettings() }
+        Settings { LanguageSettings(updater: delegate.updater) }
     }
 
     /// macOS puts the cursor into the first text field and selects its text, so a stray key would
@@ -59,6 +62,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #else
     let model = AppModel()
     #endif
+
+    private(set) lazy var updater = Updater { [model] in model.status.isRecording || model.library.isBusy }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if Demo.current != nil { return }
+        #endif
+        updater.start()
+    }
 
     /// Fenster zu heißt App zu, außer während einer Aufnahme: Die läuft dann weiter.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

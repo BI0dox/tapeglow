@@ -21,6 +21,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 }
 
 struct LanguageSettings: View {
+    let updater: Updater
     @State private var language = AppLanguage.stored()
 
     var body: some View {
@@ -35,6 +36,7 @@ struct LanguageSettings: View {
             } footer: {
                 Text("The new language appears the next time you open the app.").sectionFooter()
             }
+            UpdateSettings(updater: updater)
         }
         .formStyle(.grouped)
         .frame(width: 420)
