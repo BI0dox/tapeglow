@@ -23,6 +23,13 @@ vtool -set-build-version macos "$(plutil -extract LSMinimumSystemVersion raw App
     "$(swift build -c "$configuration" --show-bin-path)/VHSDigitalisierer"
 cp App/Info.plist "$app/Contents/Info.plist"
 
+# Sparkle installs updates. Its XPC services are only for sandboxed apps.
+mkdir -p "$app/Contents/Frameworks"
+ditto "$(swift build -c "$configuration" --show-bin-path)/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+rm -rf "$app/Contents/Frameworks/Sparkle.framework/XPCServices" \
+    "$app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices"
+install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/VHSDigitalisierer"
+
 # Das Icon (App/AppIcon.icon) braucht Xcode 26 oder neuer.
 mkdir -p "$app/Contents/Resources"
 plutil -lint App/*.lproj/*.strings
@@ -34,8 +41,12 @@ xcrun actool App/AppIcon.icon --compile "$app/Contents/Resources" \
 test -s "$app/Contents/Resources/Assets.car"
 test -s "$app/Contents/Resources/AppIcon.icns"
 
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+codesign --force --sign - "$sparkle/Versions/B/Autoupdate"
+codesign --force --sign - "$sparkle/Versions/B/Updater.app"
+codesign --force --sign - "$sparkle"
 codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 
 if [[ "${1:-}" == "--install" ]]; then
     # Bis Version 1.4 hieß die App "VHS Digitalisierer".
