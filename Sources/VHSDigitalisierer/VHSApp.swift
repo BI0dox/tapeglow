@@ -7,6 +7,7 @@ struct VHSApp: App {
     var body: some Scene {
         Window(Text(verbatim: "Tapeglow"), id: "main") {
             ContentView(model: delegate.model)
+                .task { await clearFirstFocus() }
                 .task {
                     // macOS puts the cursor into the title field, selects its text and scrolls the settings.
                     NSApp.keyWindow?.makeFirstResponder(nil)
@@ -23,6 +24,15 @@ struct VHSApp: App {
             CommandMenu("Recording") { RecordingCommands(model: delegate.model) }
         }
         Settings { LanguageSettings(updater: delegate.updater) }
+    }
+
+    /// macOS puts the cursor into the first text field and selects its text, so a stray key would
+    /// overwrite the title.
+    private func clearFirstFocus() async {
+        for _ in 0..<20 where !(NSApp.keyWindow?.firstResponder is NSText) {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        NSApp.keyWindow?.makeFirstResponder(nil)
     }
 }
 
