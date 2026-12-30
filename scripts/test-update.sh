@@ -1,6 +1,6 @@
 #!/bin/bash
 # Updates a copy of build/Tapeglow.app from a local server, with a key made up for this test.
-# An intact update has to be installed, a changed one has to be refused.
+# A genuine update has to be installed, a forged one has to be refused.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
@@ -29,23 +29,17 @@ prepare() { # folder, bundle ID, build number, feed
     codesign --force --sign - "$1/Tapeglow.app"
 }
 
-try_update() ( # "intact" or "changed"; a subshell, so that both can run at the same time
+try_update() ( # "genuine" or "forged"; a subshell, so that both can run at the same time
     app_pid=""
     trap '[[ -z "$app_pid" ]] || kill "$app_pid" 2>/dev/null || true' EXIT
     id="de.vhs-digitalisierer.updatetest.$1" installed="$work/$1/installed/Tapeglow.app"
     prepare "$work/$1/installed" "$id" 1 "$1.xml"
+    # The forged update is flawless, except that it comes from someone with a different key.
+    [[ "$1" != forged ]] || SPARKLE_PRIVATE_KEY="$("$OPENSSL" rand -base64 32)"
     prepare "$work/$1/new" "$id" 2 "$1.xml"
     zip="$work/server/$1.zip"
     ditto -c -k --keepParent "$work/$1/new/Tapeglow.app" "$zip"
     scripts/appcast.py feed "$zip" "http://localhost:$port/$1.zip" "$work/server/$1.xml"
-    if [[ "$1" == changed ]]; then
-        # Turns the last byte around, so size and signature still look plausible.
-        python3 - "$zip" <<'PY'
-import sys
-with open(sys.argv[1], "r+b") as f:
-    f.seek(-1, 2); b = f.read(1)[0]; f.seek(-1, 2); f.write(bytes([b ^ 255]))
-PY
-    fi
     "$installed/Contents/MacOS/VHSDigitalisierer" >"$work/$1.log" 2>&1 &
     app_pid=$!
     for _ in $(seq 60); do grep -q "GET /$1.zip" "$work/requests.log" && break; sleep 1; done
@@ -55,7 +49,7 @@ PY
     app_pid=""
     for _ in $(seq 30); do [[ "$(version "$installed")" == 2 ]] && break; sleep 1; done
     expected=2
-    [[ "$1" != changed ]] || expected=1
+    [[ "$1" != forged ]] || expected=1
     if [[ "$(version "$installed")" != "$expected" ]]; then
         echo "$1: build $(version "$installed") is installed, expected $expected"
         cat "$work/$1.log"
@@ -65,11 +59,11 @@ PY
     echo "$1 update: as expected, build $expected is installed"
 )
 
-try_update intact &
-intact=$!
-try_update changed &
-changed=$!
+try_update genuine &
+genuine=$!
+try_update forged &
+forged=$!
 failed=0
-wait "$intact" || failed=1
-wait "$changed" || failed=1
+wait "$genuine" || failed=1
+wait "$forged" || failed=1
 exit "$failed"
