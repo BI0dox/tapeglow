@@ -20,7 +20,8 @@ Most converters stop at the file. But part of the fun was always the shelf: runn
 a tape, hearing the recorder swallow it. Tapeglow gives you that back.
 
 <p align="center">
-  <img src="docs/screenshot-library.png" alt="A shelf full of tapes next to a video recorder and a small tube television" width="820">
+  <img src="docs/screenshot-library.png" alt="A shelf full of tapes next to a video recorder and a small tube television" width="820"><br>
+  <sub>Shown with sample tapes. Your shelf starts empty and fills with your own recordings.</sub>
 </p>
 
 - **Every recording becomes a tape on the shelf.** Drag one off with the mouse. It swings, it has weight, and if you let go, it drops.
