@@ -10,6 +10,7 @@ final class ShelfTests: XCTestCase {
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shelf-\(UUID().uuidString)", isDirectory: true)
     private var defaults = UserDefaults(suiteName: "test-\(UUID().uuidString)")!
     private var window: NSWindow?
+    private weak var shown: AppModel?
 
     override func setUp() async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -33,7 +34,7 @@ final class ShelfTests: XCTestCase {
         return try XCTUnwrap(context.makeImage())
     }
 
-    private func film(_ name: String, in folder: URL? = nil, frames: Int = 60) throws -> URL {
+    private func film(_ name: String, in folder: URL? = nil, frames: Int = 200) throws -> URL {
         let file = (folder ?? self.folder).appendingPathComponent(name)
         try DemoFilms.write([still(1, 0.2), still(0.2, 1)], to: file, frames: frames)
         return file
@@ -54,7 +55,10 @@ final class ShelfTests: XCTestCase {
         window.contentView = model.shelf.makePage()
         window.makeKeyAndOrderFront(nil)
         self.window = window
+        shown = model
         try await wait("the room appears") { model.shelf.isShown }
+        // Test machines draw only a few pictures per second. Additional steps keep the room moving in real time.
+        try await js(model, "setInterval(() => { for (let i = 0; i < 3; i++) library.parts.step(1 / 60) }, 25)")
     }
 
     private func wait(_ what: String, seconds: Double = 45, until condition: () async throws -> Bool) async throws {
@@ -63,7 +67,10 @@ final class ShelfTests: XCTestCase {
             if try await condition() { return }
             try await Task.sleep(for: .milliseconds(100))
         }
-        XCTFail("Took too long: \(what)")
+        let state = try? await shown?.shelf.page?.callAsyncJavaScript(
+            "return JSON.stringify({ ...library.state, video: library.parts.player.tape?.own?.error?.message, ready: library.parts.player.tape?.own?.readyState })",
+            arguments: [:], in: nil, contentWorld: .page)
+        XCTFail("Took too long: \(what). \(state.map { "\($0 ?? "")" } ?? "No page")")
         throw CancellationError()
     }
 

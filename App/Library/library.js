@@ -180,7 +180,7 @@ let undo=null;function removeShelf(){const n=shelves.length;if(n<2||!docked||onD
   come.forEach((t,j)=>{t.state='anim';ghost(t);t.g.visible=false;setTimeout(()=>{t.g.visible=true;const p=slotPos(t.slot);t.g.position.set(p.x+1.5,p.y+5.5,2.6);t.g.quaternion.copy(qShelf);home(t)},120+j*70)});
   undo=before;say(tr('removed',mine.length),9000,()=>{if(!undo||!docked||onDock||tapes.some(t=>t.state=='anim')){say(tr('again'));return}const d=undo,here=cur().id;undo=null;const pos=tapes.map(t=>t.pos);restore(d);tapes.forEach((t,j)=>t.pos=pos[j]);off=raw=shelves.findIndex(x=>x.id==here);placeFaces();note='';turnTo(shelves.findIndex(x=>x.id==d.cur))});save()})}
 // Writing on the plaque
-let editing=null;const ed=$('name');function openEdit(){if(!docked||full)return;editing=cur();ed.value=editing.name;ed.classList.remove('off');placeEdit();ed.focus({preventScroll:true});ed.select()}
+let editing=null;const ed=$('plate');function openEdit(){if(!docked||full)return;editing=cur();ed.value=editing.name;ed.classList.remove('off');placeEdit();ed.focus({preventScroll:true});ed.select()}
 function placeEdit(){if(!editing)return;const f=faceOf(editing.id);if(!f)return;const a=v3(-1.3,ROW*2+BT*3+.25,0).applyMatrix4(f.matrixWorld).project(cam),b=v3(1.3,ROW*2+BT*3+.25,0).applyMatrix4(f.matrixWorld).project(cam),w=max(210,(b.x-a.x)/2*innerWidth+8),x=((a.x+b.x)/4+.5)*innerWidth,y=(1-(a.y+b.y)/2)/2*innerHeight;ed.style.width=w+'px';ed.style.left=clamp(x-w/2,8,innerWidth-w-8)+'px';ed.style.top=max(4,y-22)+'px'}
 function closeEdit(){if(!editing)return;editing=null;ed.classList.add('off');ed.blur();save()}
 ed.oninput=()=>{if(editing){editing.name=ed.value;plaque(editing)}};ed.onblur=closeEdit;ed.onkeydown=e=>{e.stopPropagation();if(e.key=='Enter'||e.key=='Escape')closeEdit()};
@@ -370,7 +370,7 @@ $('prev').onclick=()=>{audio();spin(-1)};$('next').onclick=()=>{audio();spin(1)}
 addEventListener('pagehide',saveNow);document.addEventListener('visibilitychange',()=>document.hidden&&saveNow());
 // Keys: space pauses, arrows jump 10 seconds (full screen) or turn the shelves, F full screen, E eject, M sound
 let flash='',flashT=0;function jump(d){const t=player.tape;if(!t||player.busy)return;t.pos=max(0,t.pos+d);if(t.own){t.pos=min(t.pos,max(0,t.own.duration-.2));t.own.currentTime=t.pos}if(player.mode=='rew'||player.mode=='ffw'){player.mode='play';whirr(0);ui()}flash=(d>0?'▶▶ 10 ':'◀◀ 10 ')+tr('skip');flashT=1.1;burst(2600,1,.12,.08);tween(.45,k=>player.noise=.28*(1-k))}
-addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.target.id=='name'||studio.isOpen)return;const k=e.key.toLowerCase(),arrow=k=='arrowleft'?-1:k=='arrowright'?1:0;audio();if(full)wakeUi();
+addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.target.id=='plate'||studio.isOpen)return;const k=e.key.toLowerCase(),arrow=k=='arrowleft'?-1:k=='arrowright'?1:0;audio();if(full)wakeUi();
  if(k=='escape'){if(auto)skip();else if(!$('menu').classList.contains('off')||!$('context').classList.contains('off')){menu(false);context(null)}else if(choosing){choosing=false;ui()}else if(full)leave();return}if(auto||moving||e.target.type=='range'&&arrow)return;
  if(k==' '){if(e.target.tagName=='BUTTON')return;e.preventDefault();if(!e.repeat)deckAct.play()}
  else if(arrow){e.preventDefault();full?jump(arrow*10):e.repeat||spin(arrow)}
@@ -462,5 +462,5 @@ start();layout();dock();listTapes();addEventListener('resize',layout);ui();
 // The first covers are there before the room appears.
 for(let i=0;i<60&&wanted.size;i++)coverStep();
 const patience=performance.now()+2500;while((later.size||loading)&&performance.now()<patience){coverStep();await new Promise(r=>setTimeout(r,15))}
-draw();window.library={get state(){return{zoom,fade,full,auto:!!auto,docked,off,mode:player.mode,busy:player.busy,pos:player.tape?.pos,playing:player.tape?.id,shelves:shelves.length,tapes:tapes.length,covers:tapes.filter(t=>t.ready).length,note,curve:fullM.uniforms.curve.value,time:player.tape?.own?.currentTime}},parts:{tapes,shelves:()=>shelves,player,cam,T,deck,screen,shelf,frus,wf,slotWorld,slotPos,step,state,inFront,get held(){return held},vg,ren,settings,world,design}};
+draw();window.library={get state(){return{frame,zoom,fade,full,auto:!!auto,docked,off,mode:player.mode,busy:player.busy,pos:player.tape?.pos,playing:player.tape?.id,shelves:shelves.length,tapes:tapes.length,covers:tapes.filter(t=>t.ready).length,note,curve:fullM.uniforms.curve.value,time:player.tape?.own?.currentTime}},parts:{tapes,shelves:()=>shelves,player,cam,T,deck,screen,shelf,frus,wf,slotWorld,slotPos,step,state,inFront,get held(){return held},vg,ren,settings,world,design}};
 $('load').style.opacity=0;setTimeout(()=>$('load').remove(),500);send('shown');requestAnimationFrame(t=>{last=t;tick(t)});

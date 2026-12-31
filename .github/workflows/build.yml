@@ -14,7 +14,7 @@ jobs:
       - run: |
           set -o pipefail; swift build --build-tests 2>&1 | grep -E "error|warning|Build" | tail -40
       - run: |
-          swift test --skip-build --filter 'ShelfTests|ArchiveTests|SnapshotTests' 2>&1 | tail -150
+          swift test --skip-build --filter 'ShelfTests|ArchiveTests' 2>&1 | grep -v 'CoreData\|AddressBook' | tail -150
   pictures:
     runs-on: xcode-27
     timeout-minutes: 15

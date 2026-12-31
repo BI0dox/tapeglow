@@ -29,7 +29,7 @@ footer{position:absolute;left:14px;right:14px;bottom:18px;display:flex;align-ite
 .off{opacity:0!important;pointer-events:none!important;visibility:hidden}
 #hint.act{pointer-events:auto;padding:4px 4px 4px 20px;display:flex;align-items:center;gap:8px}#undo{background:#fff;color:#1b2a2c;font-weight:600}#undo:hover{background:#e4eef0}
 #shelves{display:flex;align-items:center;padding:4px;flex:none}#count{min-width:104px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}#new{padding:0 14px 0 10px}
-#name{position:absolute;height:44px;border:0;border-radius:6px;background:#f6dd9a;color:#3d2704;font:600 18px Georgia,serif;text-align:center;-webkit-user-select:text;user-select:text;box-shadow:0 6px 22px rgba(0,0,0,.4)}#name::placeholder{color:#3d2704aa}
+#plate{position:absolute;height:44px;border:0;border-radius:6px;background:#f6dd9a;color:#3d2704;font:600 18px Georgia,serif;text-align:center;-webkit-user-select:text;user-select:text;box-shadow:0 6px 22px rgba(0,0,0,.4)}#plate::placeholder{color:#3d2704aa}
 @media(max-width:960px){footer{flex-direction:column}#hint,#bar{margin:0;max-width:100%}}
 #tip{position:absolute;left:0;top:0;padding:6px 14px;pointer-events:none;font-weight:600;white-space:nowrap}
 #tip small{font-weight:400;opacity:.75;margin-left:6px;font-size:13px}
