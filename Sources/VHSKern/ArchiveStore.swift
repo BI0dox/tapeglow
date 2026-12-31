@@ -8,7 +8,12 @@ public struct ArchiveStore: Sendable {
     private let folder: URL
 
     /// - Parameter folder: Folder with the video files.
-    public init(folder: URL) { self.folder = folder.appendingPathComponent("VHS-Archiv", isDirectory: true) }
+    public init(folder: URL) { self.folder = Self.folder(in: folder) }
+
+    public static func folder(in videos: URL) -> URL { videos.appendingPathComponent("VHS-Archiv", isDirectory: true) }
+
+    /// Names of the files that can belong to a video.
+    static func details(of name: String) -> [String] { [".json", ".jpg", ".cover"].map { name + $0 } }
 
     private func infoURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".json") }
     public func coverURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".jpg") }

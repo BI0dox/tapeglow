@@ -11,7 +11,7 @@ enum Demo: String, CaseIterable {
     case ohneGeraet = "ohne-geraet", aufnahme, raender, verbessern, infos, teilen
     case kapitel, schneiden, korrektur, datum, einrichtung, einrichtungFertig = "einrichtung-fertig"
     case bibliothek, bibliothekFilm = "bibliothek-film", bibliothekEinband = "bibliothek-einband"
-    case erinnerung, entfernen
+    case erinnerung, entfernen, ordner
 
     static let current = ProcessInfo.processInfo.environment["VHS_DEMO"].flatMap(Demo.init)
 
@@ -64,6 +64,7 @@ enum Demo: String, CaseIterable {
 
         switch self {
         case .ohneGeraet, .bibliothek, .bibliothekFilm, .bibliothekEinband, .erinnerung: break
+        case .ordner: model.movable = library.recordings
         case .einrichtung: model.showsSetup = true
         case .einrichtungFertig:
             model.videoDevices = [DeviceInfo(id: "v", name: "AV to USB2.0", isUSB: true)]
@@ -157,6 +158,7 @@ enum Demo: String, CaseIterable {
 
     /// The graphics of test machines lose the content of accelerated canvases.
     static let readableCanvases = WKUserScript(source: """
+        window.steadyQuality = true;
         const getContext = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function (kind, options) {
             return getContext.call(this, kind, kind === '2d' ? { ...options, willReadFrequently: true } : options);

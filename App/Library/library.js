@@ -84,6 +84,9 @@ key.shadow.camera.near = 5;
 key.shadow.bias = -0.00012;
 key.shadow.normalBias = 0.012;
 key.shadow.radius = 2.6;
+// Shadows are drawn anew only when something has moved, see `drawRoom`.
+ren.shadowMap.autoUpdate = false;
+scene.matrixWorldAutoUpdate = false;
 scene.add(key, key.target);
 const fill = new T.DirectionalLight('#9fd6ff', 0.45);
 fill.position.set(8, 5, 9);
@@ -219,7 +222,7 @@ function face(first) {
     for (let i = 0; i < 3; i++) board(IW + BT * 2, BT, 1.38, 0, BT / 2 + i * (ROW + BT), -0.7);
     for (const x of [-1, 1]) board(BT, ROW * 2 + BT * 3, 1.4, x * (IW / 2 + BT / 2), ROW + BT * 1.5, -0.69);
     board(3, 0.52, 0.14, 0, ROW * 2 + BT * 3 + 0.24, -0.14);
-    add(f, box(IW, ROW * 2 + BT * 2, 0.05), woodIn, 0, ROW + BT * 1.5, -1.34, false);
+    f.userData.rear = add(f, box(IW, ROW * 2 + BT * 2, 0.05), woodIn, 0, ROW + BT * 1.5, -1.34, false);
     f.userData.plate = add(f, rbox(2.6, 0.36, 0.05, 0.02, 2), plaqueM, 0, ROW * 2 + BT * 3 + 0.25, -0.06);
     f.userData.text = add(
         f,
@@ -498,8 +501,12 @@ const W = 1.05,
             uv.setX(k, lerp(a, b, uv.getX(k)) / 1024);
         }
     });
+    // The open side goes last, so that each sleeve needs only two drawing steps.
+    const index = [...sleeveGeo.index.array];
+    sleeveGeo.setIndex([...index.slice(0, 18), ...index.slice(24), ...index.slice(18, 24)]);
     sleeveGeo.clearGroups();
-    for (let f = 0; f < 6; f++) sleeveGeo.addGroup(f * 6, 6, f == 3 ? 1 : 0);
+    sleeveGeo.addGroup(0, 30, 0);
+    sleeveGeo.addGroup(30, 6, 1);
 }
 const shellGeo = rbox(0.98, 1.84, 0.235, 0.03, 2),
     black = mat('#17181b', 0.45),
@@ -565,7 +572,7 @@ const blank = {},
             rect(c.getContext('2d'), 0, 0, 8, 8, color);
             return tex(c);
         })());
-const COVERS = 130;
+const COVERS = 100;
 let wanted = new Set(),
     loading = 0,
     coverClock = 0;
@@ -581,6 +588,8 @@ function dress(t) {
     t.cover = n;
     t.mat.map = n;
     t.mat.needsUpdate = true;
+    // Ready before the shelf turns, because covers on the back are not drawn.
+    ren.initTexture(n);
     old?.dispose();
 }
 function undress(t) {
@@ -627,7 +636,7 @@ function coverStep() {
             break;
         }
     const have = tapes.filter(t => t.cover && !t.g.visible && t.state == 'shelf');
-    if (tapes.length > COVERS && have.length > COVERS - 60) {
+    if (tapes.length > COVERS && have.length > COVERS - 2 * SLOTS) {
         have.sort((a, b) => a.seen - b.seen);
         undress(have[0]);
     }
@@ -1390,7 +1399,8 @@ function layout() {
     const w = innerWidth,
         h = innerHeight,
         a = w / h;
-    ren.setPixelRatio(min(devicePixelRatio || 1, 2));
+    const dpr = min(devicePixelRatio || 1, 2);
+    ren.setPixelRatio(max(min(dpr, 1), dpr * LEVELS[level].pixels));
     ren.setSize(w, h, false);
     cam.aspect = a;
     fullM.uniforms.asp.value = a;
@@ -1515,6 +1525,12 @@ async function openFilm(t) {
     closeFilm(t);
     const v = document.createElement('video');
     t.own = v;
+    const next = () => {
+        filmPicture++;
+        if (t.own == v) v.requestVideoFrameCallback?.(next);
+    };
+    v.requestVideoFrameCallback?.(next);
+    v.addEventListener('seeked', () => filmPicture++);
     v.playsInline = true;
     v.preload = 'auto';
     v.src = address('video', t.id);
@@ -2915,7 +2931,8 @@ function listTapes() {
 const one = canvas(1, 1).getContext('2d', { willReadFrequently: true });
 let osd = 0,
     frame = 0;
-let shown = '';
+let shown = '',
+    shownAt = 0;
 function picture() {
     const p = player,
         t = p.tape,
@@ -2923,15 +2940,18 @@ function picture() {
     if (!p.power) return;
     const v = t?.own,
         film = !p.blue && v;
+    // Not every window is told about new pictures of the film, for example one that is covered.
+    if (film && p.mode == 'play' && secs - shownAt > 0.12) filmPicture++;
     const mark = film
             ? flashT > 0
                 ? flash
                 : { play: osd < 4 ? 'PLAY ▶' : '', pause: 'PAUSE', rew: '◀◀', ffw: '▶▶' }[p.mode] || ''
             : '',
         clock = film && (osd < 4 || p.mode != 'play' || flashT > 0) ? fmt(t.pos) : '',
-        now = [film ? v.currentTime : '', !!film, !!t, mark, clock].join();
+        now = [film ? filmPicture : '', !!film, !!t, mark, clock].join();
     if (now == shown) return;
     shown = now;
+    shownAt = secs;
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (film) {
         rect(g, 0, 0, 768, 576, '#000');
@@ -2955,12 +2975,17 @@ function picture() {
         w(340, clock, 58);
     } else w(34, t ? 'VIDEO 1' : tr('noTape'), 58);
     vidT.needsUpdate = true;
-    if (frame % 5 == 0 || !film) {
+    // Reading a picture back makes the graphics chip wait, so this happens only a few times per second.
+    if (!film || secs - glowAt > 0.16) {
+        glowAt = secs;
         one.drawImage(vid, 0, 0, 1, 1);
         const d = one.getImageData(0, 0, 1, 1).data;
-        glow.color.setRGB(d[0] / 255, d[1] / 255, d[2] / 255, T.SRGBColorSpace);
+        glowTo.setRGB(d[0] / 255, d[1] / 255, d[2] / 255, T.SRGBColorSpace);
+        if (!film) glow.color.copy(glowTo);
     }
 }
+let glowAt = 0;
+const glowTo = new T.Color();
 let dispS = '';
 function display(now) {
     const p = player,
@@ -3105,17 +3130,50 @@ function step(dt) {
     } else osd = 0;
     coverStep();
 }
+// Everything that throws a shadow, as a number that changes with every movement.
+function shadowState() {
+    let h = 0;
+    const add = v => (h = (Math.imul(h, 31) + v) | 0);
+    scene.traverseVisible(o => {
+        if (!o.castShadow) return;
+        add(o.id);
+        const m = o.matrixWorld.elements;
+        for (let i = 0; i < 15; i++) add((m[i] * 8192) | 0);
+    });
+    return h;
+}
+let shadowsAt = null;
+function drawRoom() {
+    // The back of the shelf cannot be seen while the shelf stands still. Its tapes are half of the work.
+    const back = docked ? tapes.filter(t => t.state == 'shelf' && t.g.visible && !inFront(t)) : [];
+    for (const t of back) t.g.visible = false;
+    // Instead of them, the panel keeps the light out of the niche.
+    for (const f of faces) f.userData.rear.castShadow = docked && f.userData.id != cur().id;
+    scene.updateMatrixWorld();
+    const now = shadowState();
+    if (now != shadowsAt) {
+        shadowsAt = now;
+        ren.shadowMap.needsUpdate = true;
+    }
+    ren.render(scene, cam);
+    for (const t of back) t.g.visible = true;
+}
+let timeText = '';
 function draw() {
     const p = player,
         sp = { rew: 0.42, ffw: 0.42, pause: 0.16 }[p.mode] || 0;
     picture();
     display(secs);
-    if (p.tape) $('time').textContent = $('ftime').textContent = fmt(p.tape.pos);
+    if (p.tape) {
+        const text = fmt(p.tape.pos);
+        if (text != timeText) $('time').textContent = $('ftime').textContent = timeText = text;
+    }
     for (const m of [scrM, fullM]) {
         m.uniforms.time.value = secs % 100;
         m.uniforms.power.value = p.power;
         m.uniforms.noise.value = max(sp, p.tape || p.blue ? p.noise : 0);
     }
+    glow.color.lerp(glowTo, 0.35);
     glow.intensity = p.power * (13 + 1.2 * sin(secs * 23) * sin(secs * 7));
     fullM.uniforms.fade.value = fade;
     if (fade >= 1) {
@@ -3134,7 +3192,7 @@ function draw() {
     cam.position.copy(tmp);
     cam.lookAt(look);
     cam.updateProjectionMatrix();
-    ren.render(scene, cam);
+    drawRoom();
     if (fade > 0) {
         ren.autoClear = false;
         ren.render(fsScene, fsCam);
@@ -3142,42 +3200,98 @@ function draw() {
     }
     placeEdit();
 }
-// While nothing moves, a few frames per second are enough. That saves the battery.
+// What is drawn how often: movements with every frame of the screen, a film with every picture it has,
+// and a room that stands still a few times per second. That saves the battery and helps slower Macs.
 let calmT = 0,
-    sinceSave = 0;
-function calm(dt) {
-    const p = player,
-        moves =
-            held ||
-            drag ||
-            hover ||
-            !docked ||
-            moving ||
-            auto ||
-            tweens.size ||
-            (p.on && (p.mode != 'pause' || p.power < 1)) ||
-            p.noise > 0.01 ||
-            bump > 0.001 ||
-            wanted.size ||
-            later.size ||
-            loading ||
-            full ||
-            tapes.some(t => (t.state == 'free' && t.b.sleepState != 2) || t.lift > 0.002);
-    calmT = moves ? 0 : calmT + dt;
-    return calmT > 0.6;
+    sinceSave = 0,
+    filmPicture = 0,
+    drawnPicture = 0,
+    drawnAt = 0;
+const moves = () =>
+    held ||
+    drag ||
+    !docked ||
+    moving ||
+    auto ||
+    tweens.size ||
+    bump > 0.001 ||
+    player.power != (player.on ? 1 : 0) ||
+    tapes.some(t => (t.state == 'free' && t.b.sleepState != 2) || abs(t.lift - (hover == t ? 1 : 0)) > 0.002);
+const shows = () =>
+    (player.on && player.mode != 'pause') || player.noise > 0.01 || full || wanted.size || later.size || loading;
+function due(dt) {
+    if (moves()) {
+        calmT = 0;
+        return true;
+    }
+    if (shows()) {
+        calmT = 0;
+        // The noise of the tube needs its 30 pictures per second even if the film has fewer.
+        return filmPicture != drawnPicture || secs - drawnAt > 0.03;
+    }
+    calmT += dt;
+    return calmT <= 0.6 || frame % 15 == 0;
 }
 for (const n of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'resize'])
     addEventListener(n, () => (calmT = 0), { capture: true, passive: true });
+// A Mac that cannot keep up while something moves gets fewer pixels, and at last simpler shadows.
+const LEVELS = [
+    { pixels: 1, shadow: 4096 },
+    { pixels: 0.75, shadow: 4096 },
+    { pixels: 0.6, shadow: 2048 },
+];
+let level = 0,
+    judged = !!window.steadyQuality,
+    paced = false,
+    gaps = [],
+    firstPace = 0;
+function setLevel(n) {
+    const old = LEVELS[level].shadow,
+        { shadow } = LEVELS[n];
+    level = n;
+    document.documentElement.classList.toggle('light', n == 2);
+    if (old != shadow) {
+        key.shadow.mapSize.set(shadow, shadow);
+        key.shadow.radius = (2.6 * shadow) / 4096;
+        key.shadow.map?.dispose();
+        key.shadow.map = null;
+        shadowsAt = null;
+    }
+    layout();
+}
+function pace(gap) {
+    // Longer gaps come from other work, such as a window that was covered.
+    if (judged || gap > 200) return;
+    gaps.push(gap);
+    if (gaps.length < 45) return;
+    const middle = gaps.sort((a, b) => a - b)[22];
+    gaps = [];
+    if (!level) firstPace = middle;
+    if (middle < 22) return;
+    if (level < 2) return setLevel(level + 1);
+    // If it did not help, the screen itself is slower, for example in low power mode.
+    if (middle > firstPace * 0.9) setLevel(0);
+    judged = true;
+}
 function tick(now) {
     requestAnimationFrame(tick);
-    const dt = min(0.05, (now - last) / 1000);
+    const gap = now - last,
+        dt = min(0.05, gap / 1000);
     last = now;
     if (studio.isOpen) return;
     secs += dt;
     frame++;
     step(dt);
     if (frame % 3 == 0 && calmT < 0.6) hovering();
-    if (!calm(dt) || frame % 15 == 0) draw();
+    if (!due(dt)) {
+        paced = false;
+        return;
+    }
+    if (paced) pace(gap);
+    paced = !!moves() && !wanted.size && !later.size && !loading;
+    drawnAt = secs;
+    draw();
+    drawnPicture = filmPicture;
 }
 
 start();
@@ -3211,6 +3325,7 @@ window.library = {
             playing: player.tape?.id,
             shelves: shelves.length,
             tapes: tapes.length,
+            level,
             covers: tapes.filter(t => t.ready).length,
             note,
             curve: fullM.uniforms.curve.value,
@@ -3232,6 +3347,7 @@ window.library = {
         slotPos,
         step,
         draw,
+        pace,
         state,
         inFront,
         get held() {

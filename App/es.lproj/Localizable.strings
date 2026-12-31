@@ -66,7 +66,7 @@
 "Choose Another Folder …" = "Elegir otra carpeta…";
 "Choose Disk …" = "Elegir disco…";
 "Choose Photo" = "Elegir foto";
-"Choose videos to add to your recordings. The files stay where they are, Tapeglow works with a copy." = "Elige los vídeos que quieras añadir a tus grabaciones. Los archivos se quedan donde están, Tapeglow trabaja con una copia.";
+"Choose videos to add to your recordings. The files stay where they are, Tapeglow works with a copy. On the same disk, the copy usually needs no extra space." = "Elige los vídeos que quieras añadir a tus grabaciones. Los archivos se quedan donde están, Tapeglow trabaja con una copia. En el mismo disco, la copia normalmente no ocupa espacio adicional.";
 "Choose" = "Elegir";
 "Collapsed" = "Contraído";
 "Color" = "Color";
@@ -358,3 +358,11 @@
 "The video and its details will be moved to the Trash. You can put them back from there." = "El vídeo y sus datos se trasladarán a la papelera. Desde allí puedes devolverlos a su sitio.";
 "The video and its details will be moved to the Trash. You can put them back from there. The backup copy is kept." = "El vídeo y sus datos se trasladarán a la papelera. Desde allí puedes devolverlos a su sitio. La copia de seguridad se conserva.";
 "The recording could not be removed" = "No se ha podido eliminar la grabación";
+"A folder of its own for your recordings" = "Una carpeta propia para tus grabaciones";
+"Until now, Tapeglow saved everything loose in “%@”. From now on, there is a folder “Tapeglow” in it. These videos move there together with their details, covers and shelves. Nothing is changed or deleted." = "Hasta ahora, Tapeglow lo guardaba todo suelto en «%@». A partir de ahora hay allí una carpeta «Tapeglow». Estos vídeos se mueven a ella con sus datos, carátulas y estanterías. No se modifica ni se borra nada.";
+"Videos without a check mark stay where they are and no longer appear in Tapeglow." = "Los vídeos sin marcar se quedan donde están y dejan de aparecer en Tapeglow.";
+"Leave Everything as It Is" = "Dejar todo como está";
+"Move Videos" = "Mover vídeos";
+"Some videos could not be moved" = "No se pudieron mover algunos vídeos";
+"They are unchanged and still in “%@”: %@" = "No han cambiado y siguen en «%@»: %@";
+"The videos could not be moved" = "No se pudieron mover los vídeos";

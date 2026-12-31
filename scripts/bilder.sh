@@ -32,9 +32,11 @@ shoot() { # state, file name, language
 # Every view in several window sizes; fails if the app crashes along the way.
 VHS_DEMO_PROBE=1 shoot ohne-geraet fenstergroessen
 
-for state in ohne-geraet aufnahme raender verbessern infos teilen kapitel schneiden korrektur datum einrichtung einrichtung-fertig erinnerung; do shoot "$state" "$state"; done
+for state in ohne-geraet aufnahme raender verbessern infos teilen kapitel schneiden korrektur datum einrichtung einrichtung-fertig ordner erinnerung; do shoot "$state" "$state"; done
 shoot aufnahme aufnahme-deutsch de
 shoot infos infos-deutsch de
+shoot ordner ordner-deutsch de
+shoot ordner ordner-fr fr
 shoot kapitel kapitel-deutsch de
 shoot schneiden schneiden-deutsch de
 shoot korrektur korrektur-deutsch de
