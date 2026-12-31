@@ -223,6 +223,28 @@ final class EnhancementTests: XCTestCase {
         XCTAssertEqual(analysis.chapters.last?.time ?? 0, 31, accuracy: 0.3)
     }
 
+    func testPreviewSkipsEmptyPartsAndSnow() async throws {
+        let source = folder.appendingPathComponent("preview.mp4")
+        // Black until second 20, snow from second 60 on, with a moving picture in between.
+        try await record(to: source, seconds: 90, luma: { x, y, time in
+            if time < 20 { return 16 }
+            return time >= 60 ? .random(in: 16...235) : UInt8(30 + (x + y + Int(time * 5) * 7) % 140)
+        })
+        let asset = AVURLAsset(url: source)
+        let scenes = try await PreviewScenes.find(in: asset)
+        XCTAssertEqual(scenes.count, 3)
+        for scene in scenes {
+            XCTAssertGreaterThanOrEqual(scene.lowerBound, 19)
+            XCTAssertLessThanOrEqual(scene.upperBound, 61)
+        }
+        let joined = try await PreviewScenes.movie(of: asset, scenes: scenes)
+        let movie = try XCTUnwrap(joined)
+        let duration = try await movie.load(.duration).seconds
+        XCTAssertEqual(duration, 15, accuracy: 0.1)
+        let sound = try await movie.loadTracks(withMediaType: .audio)
+        XCTAssertTrue(sound.isEmpty)
+    }
+
     func testReadsDateInPicture() async throws {
         let source = folder.appendingPathComponent("date.mp4")
         let text = try textMask("3. 7.1994", width: 720, height: 576)

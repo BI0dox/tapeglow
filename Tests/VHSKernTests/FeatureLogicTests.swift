@@ -2,6 +2,31 @@ import XCTest
 @testable import VHSKern
 
 final class FeatureLogicTests: XCTestCase {
+    // MARK: Preview
+
+    func testPreviewCoversTheWholeRecording() {
+        let minutes = [1.0, 9, 10, 60, 61, 120, 180, 240]
+        XCTAssertEqual(minutes.map { PreviewScenes.count(for: $0 * 60) }, [3, 3, 6, 6, 12, 12, 18, 24])
+        for duration in [15.1, 40, 300, 3_600, 14_400] {
+            let count = PreviewScenes.count(for: duration)
+            let places = PreviewScenes.candidates(duration: duration)
+            XCTAssertGreaterThanOrEqual(places[0].lowerBound, 0)
+            XCTAssertLessThanOrEqual(places[places.count - 1].upperBound, duration + 0.001)
+            for (one, next) in zip(places, places.dropFirst()) {
+                XCTAssertLessThanOrEqual(one.upperBound, next.lowerBound + 0.001)
+            }
+            let scenes = PreviewScenes.pick(count, of: places)
+            XCTAssertEqual(scenes.count, count)
+            // One scene in the middle of each part of the same length.
+            for (index, scene) in scenes.enumerated() {
+                let middle = (scene.lowerBound + scene.upperBound) / 2
+                XCTAssertEqual(Int(middle / duration * Double(count)), index)
+            }
+        }
+        XCTAssertEqual(PreviewScenes.candidates(duration: 9), [0...9])
+        XCTAssertEqual(PreviewScenes.pick(3, of: [1, 2]), [1, 2])
+    }
+
     // MARK: Dates
 
     private func dates(_ lines: String...) -> [String] {
