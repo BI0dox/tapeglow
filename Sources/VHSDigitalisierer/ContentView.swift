@@ -29,7 +29,6 @@ struct ContentView: View {
 struct CaptureView: View {
     @ObservedObject var model: AppModel
     @Environment(\.colorScheme) private var colorScheme
-    private let trial = ProcessInfo.processInfo.environment["VHS_TRIAL"] ?? ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,14 +37,10 @@ struct CaptureView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
-        .background {
-            switch trial {
-            case "contained": Color.black.ignoresSafeArea(edges: .bottom)
-            case "plain": if model.status.hasPicture { Color.black.ignoresSafeArea(edges: .bottom) }
-            default: Color.black.ignoresSafeArea(edges: [.horizontal, .bottom])
-            }
-        }
-        .environment(\.colorScheme, trial == "plain" && !model.status.hasPicture ? colorScheme : .dark)
+        // Black only around a video picture. The hints without one look like the rest of the window.
+        // Never let it reach under the sidebar or the settings: they are translucent and would turn dark grey.
+        .background { if showsVideo { Color.black.ignoresSafeArea(edges: .bottom) } }
+        .environment(\.colorScheme, showsVideo ? .dark : colorScheme)
         .navigationTitle("New Recording")
         .inspector(isPresented: $model.showsSettings) {
             SettingsPanel(model: model)
@@ -60,6 +55,9 @@ struct CaptureView: View {
             }
         }
     }
+
+    /// Stays black when the signal drops out during a recording, so the window does not flash.
+    private var showsVideo: Bool { model.status.hasPicture || model.status.isRecording }
 
     private var picture: some View {
         ZStack {
@@ -205,17 +203,18 @@ struct RecordingBar: View {
     }
 }
 
-/// Red with a white label in every state. The system style turns a red tint on the dark bar into pale pink.
+/// Red with a white label, grey while there is nothing to record. The system style turns a red tint on the dark bar into pale pink.
 struct RecordButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .fontWeight(.medium)
-            .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.5))
+            .foregroundStyle(isEnabled ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
             .padding(.horizontal, 14)
             .frame(height: 30)
-            .background(Color(red: 0.85, green: 0.12, blue: 0.14).opacity(isEnabled ? 1 : 0.35), in: Capsule())
+            .background(
+                isEnabled ? AnyShapeStyle(Color(red: 0.85, green: 0.12, blue: 0.14)) : AnyShapeStyle(.quaternary), in: Capsule())
             .brightness(configuration.isPressed ? -0.12 : 0)
             .contentShape(Capsule())
     }
