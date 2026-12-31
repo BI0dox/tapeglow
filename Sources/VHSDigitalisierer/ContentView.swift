@@ -8,8 +8,6 @@ struct ContentView: View {
         Group {
             if model.showsShelves { ShelfView(shelf: model.shelf) } else { editor }
         }
-        // No minimum size here: with an inspector the layout of macOS 27 then never settles, and the app
-        // crashes on launch. The columns keep the window wide enough. scripts/bilder.sh checks this.
         .sheet(isPresented: $model.showsSetup, onDismiss: model.setupClosed) { SetupView(model: model) }
         // While the setup is open, it shows the messages itself.
         .alert(item: Binding { model.showsSetup ? nil : model.notice } set: { model.notice = $0 }) { notice in
@@ -17,6 +15,8 @@ struct ContentView: View {
         }
     }
 
+    // No minimum size here: with an inspector the layout of macOS 27 then never settles, and the app
+    // crashes on launch. The columns keep the window wide enough. scripts/bilder.sh checks this.
     private var editor: some View {
         NavigationSplitView {
             SidebarView(
