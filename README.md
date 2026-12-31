@@ -33,11 +33,13 @@ in the film, and share it with the family.
 - **Refresh picture.** Calms noise and brings back some contrast, color and sharpness, without taking away the VHS charm. You see before and after side by side.
 - **Correct by hand.** Sliders for brightness, color and color casts, for tapes that have turned blue or green over the years.
 - **Cut.** Remove the start or the end, take out parts in the middle, or save a single scene as its own film.
+- **Larger copy for big TVs.** Makes a copy in HD size and sharpens it a little. No AI is involved, so nothing in the picture is made up.
 - **Tidy up.** Remove empty parts, split a tape into separate films and boost quiet sound.
 
 **Keep and share**
 
 - **Your archive.** Title, date, people, notes and a photo of the sleeve. Search finds any of the text.
+- **Preview in the list.** Rest the pointer on a recording, and short scenes from the whole film play without sound.
 - **Date from the picture.** Many camcorders wrote the date into the film. Tapeglow reads it and suggests it to you.
 - **Chapters.** Tapeglow marks where new scenes start, so you can jump to them, name them and add your own.
 - **Videos you already have.** Add MP4, MOV or M4V files and use everything above with them, too.
@@ -136,7 +138,7 @@ Choose a recording on the left. The pages at the top follow the order in which y
 | **Info** | Enter title, date, people and notes, and add a photo of the sleeve. If the camcorder wrote a date into the picture, Tapeglow suggests it. |
 | **Chapters** | Jump from scene to scene, name the scenes, add or remove chapters. |
 | **Cut** | Mark what to leave out. The parts in red will be missing from the new film. |
-| **Enhance** | Refresh the picture, correct colors, remove empty parts and boost quiet sound. |
+| **Enhance** | Refresh the picture, correct colors, remove empty parts, boost quiet sound, and make a larger copy for big TVs. |
 | **Share** | Create a phone version, add the film to Apple Photos, or share the original file. |
 
 To work on a video you already have, click *Add Videos …* below the list or drag the file onto it. Tapeglow makes a
@@ -158,6 +160,15 @@ The VCR has to be able to play the tape, and the grabber has to recognize the si
 another standard, it only asks for the matching picture size and frame rate. NTSC has not been tested with a real tape yet.
 
 ## Questions
+
+<details>
+<summary><b>Should I make the larger copy for big TVs?</b></summary>
+
+It helps if your TV makes the film look blurry when it enlarges it. A normal 4:3 tape becomes 1440 × 1080 pixels. The copy
+does not show more detail than the tape has, takes longer to create and needs about twice the space. The option is off by
+default, and your original stays as it is.
+
+</details>
 
 <details>
 <summary><b>Where are my files?</b></summary>
