@@ -24,7 +24,7 @@
 	</array>
 	<key>LSApplicationCategoryType</key><string>public.app-category.video</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
-	<key>SUFeedURL</key><string>https://github.com/Biodox13/tapeglow/releases/latest/download/appcast.xml</string>
+	<key>SUFeedURL</key><string>https://github.com/BI0dox/tapeglow/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key><string>ixEOeV7qng8kh7pRkqKJI9+RwPS1AWLJEswGa6ESuJ4=</string>
 	<key>SUScheduledCheckInterval</key><integer>10800</integer>
 	<key>SUVerifyUpdateBeforeExtraction</key><true/>
