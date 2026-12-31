@@ -473,7 +473,7 @@ final class LibraryModel: ObservableObject {
                         added.append(file)
                         continue
                     }
-                    added.append(try await BackupStore(folder: folder).backUp(file, progress: { value in
+                    added.append(try await BackupStore(folder: folder).backUp(file, sharesSpace: true, progress: { value in
                         Task { @MainActor [weak self] in
                             if self?.importProgress != nil {
                                 self?.importProgress = (Double(index) + value) / Double(files.count)

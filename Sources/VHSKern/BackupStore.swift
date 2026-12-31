@@ -24,22 +24,43 @@ public struct BackupStore: Sendable {
 
     /// Copies the video with its details and photo, unless the same video is already there.
     /// The copy is read back and compared, and only then gets its real name.
+    /// - Parameter sharesSpace: Lets both files use the same place on the disk until one of them is changed. That takes no time
+    ///   and no space, but it is no protection against a faulty disk, so a backup should not use it.
     /// - Parameter isPaused: While this is true, the copy waits, for example during a recording.
     @discardableResult
     public func backUp(
-        _ video: URL, isPaused: @Sendable () -> Bool = { false }, progress: @Sendable (Double) -> Void = { _ in }
+        _ video: URL, sharesSpace: Bool = false, isPaused: @Sendable () -> Bool = { false }, progress: @Sendable (Double) -> Void = { _ in }
     ) async throws -> URL {
         let copy = FileNaming.freeURL(
             in: folder, baseName: video.deletingPathExtension().lastPathComponent, fileExtension: video.pathExtension
         ) {
             FileManager.default.fileExists(atPath: $0.path) && !Self.isSame(video, $0)
         }
-        if !FileManager.default.fileExists(atPath: copy.path) {
+        if !FileManager.default.fileExists(atPath: copy.path), try !(sharesSpace && clone(video, to: copy)) {
             try await write(video, to: copy, isPaused: isPaused, progress: progress)
         }
         try ArchiveStore(folder: video.deletingLastPathComponent()).mirror(video, to: copy)
         return copy
     }
+
+    /// Works within one APFS disk. Returns false if the video has to be copied instead.
+    private func clone(_ video: URL, to copy: URL) throws -> Bool {
+        let part = part(of: copy)
+        try? FileManager.default.removeItem(at: part)
+        guard clonefile(video.path, part.path, 0) == 0 else { return false }
+        do {
+            // A file that is locked in the Finder could not be renamed.
+            try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: part.path)
+            try FileManager.default.moveItem(at: part, to: copy)
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: part)
+            throw error
+        }
+    }
+
+    /// The leading dot hides the unfinished file, here and in the list of recordings.
+    private func part(of copy: URL) -> URL { folder.appendingPathComponent(".\(copy.lastPathComponent).part") }
 
     private func write(
         _ video: URL, to copy: URL, isPaused: @Sendable () -> Bool, progress: @Sendable (Double) -> Void
@@ -51,8 +72,7 @@ public struct BackupStore: Sendable {
         if let limit = disk.volumeMaximumFileSize, limit > 0, size > limit { throw Failure.fileTooLarge }
         if let free = disk.volumeAvailableCapacity, size + 50_000_000 > free { throw Failure.noSpace }
 
-        // The leading dot hides the unfinished file, here and in the list of recordings.
-        let part = folder.appendingPathComponent(".\(copy.lastPathComponent).part")
+        let part = part(of: copy)
         try? FileManager.default.removeItem(at: part)
         guard FileManager.default.createFile(atPath: part.path, contents: nil) else { throw CocoaError(.fileWriteNoPermission) }
         do {

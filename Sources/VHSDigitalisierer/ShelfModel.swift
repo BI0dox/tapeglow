@@ -123,11 +123,15 @@ final class ShelfModel: NSObject {
         guard let model else { return }
         library.refresh(folder: model.folder, recording: model.recordingURL)
         // The disk is back, and with it the shelves. The page must not replace them with its empty ones.
-        if lacksFolder, isReady, hasFolder {
-            isReady = false
-            isShown = false
-            load()
-        }
+        if lacksFolder, hasFolder { reload() }
+    }
+
+    /// Starts over, for example because the recordings are in another folder now.
+    func reload() {
+        guard isReady else { return }
+        isReady = false
+        isShown = false
+        load()
     }
 
     private var hasFolder: Bool { model.map { FileManager.default.fileExists(atPath: $0.folder.path) } ?? false }

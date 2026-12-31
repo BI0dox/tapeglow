@@ -119,6 +119,14 @@ final class BackupModel: ObservableObject {
         folder != nil && known.contains(video.path) && !pending.contains { $0.path == video.path }
     }
 
+    /// The recordings have a new place on the disk. Copies that were made before stay valid.
+    func moved(_ places: [URL: URL]) {
+        let places = Dictionary(uniqueKeysWithValues: places.map { ($0.path, $1) })
+        known = Set(known.map { places[$0]?.path ?? $0 })
+        pending = pending.map { places[$0.path] ?? $0 }
+        run()
+    }
+
     /// The recording was removed, so nothing waits for the disk any more. A finished copy stays there.
     func forget(_ video: URL) {
         known.remove(video.path)

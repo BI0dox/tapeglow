@@ -68,7 +68,7 @@
 "Choose Another Folder …" = "Anderen Ordner wählen …";
 "Choose Disk …" = "Festplatte wählen …";
 "Choose Photo" = "Foto auswählen";
-"Choose videos to add to your recordings. The files stay where they are, Tapeglow works with a copy." = "Wähle Videos für deine Aufnahmen aus. Die Dateien bleiben, wo sie sind, Tapeglow arbeitet mit einer Kopie.";
+"Choose videos to add to your recordings. The files stay where they are, Tapeglow works with a copy. On the same disk, the copy usually needs no extra space." = "Wähle Videos für deine Aufnahmen aus. Die Dateien bleiben, wo sie sind, Tapeglow arbeitet mit einer Kopie. Auf demselben Laufwerk braucht die Kopie meist keinen zusätzlichen Platz.";
 "Choose" = "Auswählen";
 "Color" = "Farbkraft";
 "compressed" = "komprimiert";
@@ -358,3 +358,11 @@
 "The video and its details will be moved to the Trash. You can put them back from there." = "Das Video und seine Angaben kommen in den Papierkorb. Von dort kannst du sie zurücklegen.";
 "The video and its details will be moved to the Trash. You can put them back from there. The backup copy is kept." = "Das Video und seine Angaben kommen in den Papierkorb. Von dort kannst du sie zurücklegen. Die Sicherungskopie bleibt erhalten.";
 "The recording could not be removed" = "Die Aufnahme konnte nicht entfernt werden";
+"A folder of its own for your recordings" = "Ein eigener Ordner für deine Aufnahmen";
+"Until now, Tapeglow saved everything loose in “%@”. From now on, there is a folder “Tapeglow” in it. These videos move there together with their details, covers and shelves. Nothing is changed or deleted." = "Bisher hat Tapeglow alles lose in „%@“ gespeichert. Ab jetzt gibt es dort einen Ordner „Tapeglow“. Diese Videos ziehen mit ihren Angaben, Einbänden und Regalen dorthin um. Nichts wird verändert oder gelöscht.";
+"Videos without a check mark stay where they are and no longer appear in Tapeglow." = "Videos ohne Häkchen bleiben, wo sie sind, und erscheinen nicht mehr in Tapeglow.";
+"Leave Everything as It Is" = "Alles so lassen";
+"Move Videos" = "Videos verschieben";
+"Some videos could not be moved" = "Einige Videos ließen sich nicht verschieben";
+"They are unchanged and still in “%@”: %@" = "Sie sind unverändert und liegen weiter in „%@“: %@";
+"The videos could not be moved" = "Die Videos ließen sich nicht verschieben";
