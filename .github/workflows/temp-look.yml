@@ -17,6 +17,10 @@ jobs:
         run: |
           sw_vers
           defaults read com.apple.universalaccess reduceTransparency || echo "reduceTransparency not set"
+          defaults write com.apple.universalaccess reduceTransparency -bool false || sudo defaults write "$HOME/Library/Preferences/com.apple.universalaccess" reduceTransparency -bool false || true
+          defaults read com.apple.universalaccess reduceTransparency || true
+          killall cfprefsd universalaccessd 2>/dev/null || true; sleep 2
+          echo 'import AppKit; print("SHOULD REDUCE", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)' > /tmp/t.swift; swift /tmp/t.swift
           mkdir -p out; app="build/Tapeglow Demo.app/Contents/MacOS/VHSDigitalisierer"
           shot() { # name trial state dark
             rm -f win; VHS_TRIAL="$2" VHS_DEMO="$3" VHS_DEMO_FENSTER="$PWD/win" ${4:+env VHS_DEMO_DUNKEL=1} "$app" -AppleLanguages "(de)" & pid=$!
