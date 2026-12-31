@@ -45,6 +45,9 @@ struct CutView: View {
     private var cuts: [Cut] { library.cuts(of: recording) }
     private var scenes: [LibraryModel.Scene] { library.scenes(of: recording) }
 
+    /// The scene that is playing.
+    private var current: Double? { scenes.last { $0.id <= playback.time + 0.05 }?.id }
+
     private var positionBar: some View {
         HStack(spacing: 12) {
             Button { playback.step(by: -1) } label: { Image(systemName: "backward.frame") }
@@ -110,7 +113,7 @@ struct CutView: View {
             .labelsHidden()
             .help("Keep this scene")
             Button { playback.jump(to: scene.range.lowerBound) } label: {
-                ScenePicture(image: playback.images[scene.id], isCurrent: scene.range.contains(playback.time))
+                ScenePicture(image: playback.images[scene.id], isCurrent: scene.id == current)
                     .opacity(kept > 0 ? 1 : 0.4)
             }
             .buttonStyle(.plain)
