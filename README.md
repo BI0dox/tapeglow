@@ -5,7 +5,7 @@
 Tapeglow is a free Mac app that records VHS tapes through a USB video grabber and saves them as MP4 files.
 It can also gently refresh the picture, sort your recordings into a small archive, and make copies to share with the family.
 
-**[Download the latest version](https://github.com/Biodox13/tapeglow/releases/latest)** · Mac with Apple silicon · macOS 14 or later · English and German
+**[Download the latest version](https://github.com/Biodox13/tapeglow/releases/latest)** · Mac with Apple silicon · macOS 14 or later · English, German, French and Spanish
 
 > [!NOTE]
 > Tapeglow is new. Picture and sound processing are tested with synthetic video and audio, but a test with a real

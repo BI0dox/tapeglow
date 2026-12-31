@@ -20,5 +20,9 @@ final class LanguageTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: domain) }
         defaults.set(["de-DE", "en-DE"], forKey: "AppleLanguages")
         XCTAssertEqual(AppLanguage.stored(in: defaults, domain: domain), .de)
+        defaults.set(["fr-CA"], forKey: "AppleLanguages")
+        XCTAssertEqual(AppLanguage.stored(in: defaults, domain: domain), .fr)
+        defaults.set(["es-419"], forKey: "AppleLanguages")
+        XCTAssertEqual(AppLanguage.stored(in: defaults, domain: domain), .es)
     }
 }
