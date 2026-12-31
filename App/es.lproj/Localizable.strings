@@ -242,7 +242,7 @@
 "Subtle" = "Sutil";
 "Swap fields if motion stutters" = "Invertir los campos si el movimiento va a saltos";
 "Tape" = "Cinta";
-"Tapeglow asks GitHub for a new version once a day. Nothing about you or your recordings is sent." = "Tapeglow pregunta a GitHub una vez al día si hay una versión nueva. No se envía nada sobre ti ni sobre tus grabaciones.";
+"Tapeglow asks GitHub for a new version at every start and every three hours. Nothing about you or your recordings is sent." = "Tapeglow pregunta a GitHub en cada inicio y cada tres horas si hay una versión nueva. No se envía nada sobre ti ni sobre tus grabaciones.";
 "Tapeglow is still busy" = "Tapeglow aún está ocupado";
 "That didn’t work: %@" = "No ha funcionado: %@";
 "The app isn’t allowed to add anything to Photos. Allow it in System Settings under Privacy & Security → Photos." = "La app no tiene permiso para añadir nada a Fotos. Permítelo en Ajustes del Sistema, en Privacidad y seguridad → Fotos.";
