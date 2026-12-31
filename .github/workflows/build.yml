@@ -14,7 +14,7 @@ concurrency:
 jobs:
   build:
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 35
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:

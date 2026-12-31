@@ -144,7 +144,7 @@
 "Month" = "Mois";
 "My Recordings" = "Mes enregistrements";
 "Name" = "Nom";
-"New Recording" = "Nouvelle capture";
+"New Recording" = "Nouvel enregistrement";
 "No access to camera and microphone" = "Pas d’accès à la caméra ni au micro";
 "No black borders found" = "Aucun bord noir trouvé";
 "No chapters" = "Aucun chapitre";
@@ -327,3 +327,13 @@
 "“%@” is not connected." = "« %@ » n’est pas connecté.";
 "“%@” is now in Photos." = "« %@ » se trouve maintenant dans Photos.";
 "“%@”: %@" = "« %@ » : %@";
+"VHS Library" = "Vidéothèque VHS";
+"Editor and Recorder" = "Éditeur et enregistrement";
+"Your recordings as tapes on a shelf" = "Vos enregistrements sous forme de cassettes sur une étagère";
+"Available again once the recording is finished" = "De nouveau disponible une fois l’enregistrement terminé";
+"The video can’t be opened right now" = "La vidéo ne peut pas être ouverte pour le moment";
+"Please wait until the recording or the copy is finished." = "Veuillez attendre la fin de l’enregistrement ou de la copie.";
+"The library could not be saved" = "La vidéothèque n’a pas pu être enregistrée";
+"The cover isn’t finished yet" = "La jaquette n’est pas encore terminée";
+"If you quit now, your changes to the cover will be lost." = "Si vous quittez maintenant, vos modifications de la jaquette seront perdues.";
+"Keep Designing" = "Continuer la création";

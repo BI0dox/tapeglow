@@ -5,7 +5,7 @@ import VHSKern
 /// Sidebar: the new recording at the top, all finished ones below.
 /// The model is not observed, so that the list is not rebuilt with every change of the sound level.
 struct SidebarView: View {
-    enum Item: Hashable { case capture, recording(URL) }
+    enum Item: Hashable { case shelves, capture, recording(URL) }
 
     let model: AppModel
     @ObservedObject var library: LibraryModel
@@ -15,6 +15,10 @@ struct SidebarView: View {
 
     var body: some View {
         List(selection: selection) {
+            Label("VHS Library", systemImage: "books.vertical")
+                .tag(Item.shelves)
+                .selectionDisabled(recordingTime != nil)
+                .help(recordingTime == nil ? "Your recordings as tapes on a shelf" : "Available again once the recording is finished")
             Label("New Recording", systemImage: "record.circle")
                 .badge(recordingTime.map { Text(Format.time(Double($0))).monospacedDigit() })
                 .tag(Item.capture)
@@ -73,6 +77,7 @@ struct SidebarView: View {
             page == .capture ? .capture : library.selection.map(Item.recording)
         } set: { item in
             switch item {
+            case .shelves: model.openShelves()
             case .capture: model.page = .capture
             case .recording(let url):
                 library.selection = url

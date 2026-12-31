@@ -20,6 +20,7 @@ struct VHSApp: App {
         .defaultSize(width: 1240, height: 780)
         .commands {
             SidebarCommands()
+            CommandGroup(after: .sidebar) { ShelvesCommand(model: delegate.model) }
             CommandGroup(after: .newItem) { AddVideosCommand(model: delegate.model, library: delegate.model.library) }
             CommandGroup(after: .appInfo) { UpdateCommand(updater: delegate.updater) }
             CommandMenu("Recording") { RecordingCommands(model: delegate.model) }
@@ -49,11 +50,24 @@ struct AddVideosCommand: View {
     }
 }
 
+struct ShelvesCommand: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Button(model.showsShelves ? "Editor and Recorder" : "VHS Library") {
+            if model.showsShelves { model.showsShelves = false } else { model.openShelves() }
+        }
+        .disabled(model.isDesigning || !model.showsShelves && !model.canShowShelves)
+        .keyboardShortcut("l", modifiers: .command)
+        Divider()
+    }
+}
+
 struct SetupCommand: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        Button("Set Up Tapeglow", action: model.openSetup).disabled(model.status.isRecording)
+        Button("Set Up Tapeglow", action: model.openSetup).disabled(model.status.isRecording || model.isDesigning)
     }
 }
 
@@ -63,16 +77,17 @@ struct RecordingCommands: View {
 
     var body: some View {
         Button(model.status.isRecording ? "Stop Recording" : "Start Recording") {
+            model.showsShelves = false
             model.page = .capture
             model.toggleRecording()
         }
-            .disabled(!model.status.isRecording && !model.canRecord)
+            .disabled(!model.status.isRecording && !model.canRecord || model.isDesigning)
             .keyboardShortcut("r", modifiers: .command)
         Divider()
         Button("View Last Recording", action: model.showLastRecording)
-            .disabled(model.lastRecording == nil || model.status.isRecording)
+            .disabled(model.lastRecording == nil || model.status.isRecording || model.isDesigning)
         Toggle("Show Recording Settings", isOn: $model.showsSettings)
-            .disabled(model.page != .capture)
+            .disabled(model.page != .capture || model.showsShelves)
     }
 }
 
@@ -85,6 +100,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     private(set) lazy var updater = Updater { [model] in model.status.isRecording || model.library.isBusy || model.backup.isBusy }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        model.openVideos(urls.filter(\.isFileURL))
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -100,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard model.status.isRecording else {
-            guard model.library.isWriting else { return stopBackup(sender) }
+            guard model.library.isWriting else { return askAboutCover() ? stopBackup(sender) : .terminateCancel }
             let alert = NSAlert()
             alert.messageText = String(localized: "A copy is still being created")
             alert.informativeText = String(localized: "If you quit now, it will be discarded. The original is kept.")
@@ -121,6 +140,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard model.status.isRecording else { return stopBackup(sender) }
         model.finishThen { sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
+    }
+
+    /// Whether the app may quit although a cover is not finished.
+    private func askAboutCover() -> Bool {
+        guard model.isDesigning else { return true }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "The cover isn’t finished yet")
+        alert.informativeText = String(localized: "If you quit now, your changes to the cover will be lost.")
+        alert.addButton(withTitle: String(localized: "Keep Designing"))
+        alert.addButton(withTitle: String(localized: "Discard and Quit"))
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     /// No question needed: a backup copy starts over by itself with the next launch.

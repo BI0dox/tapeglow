@@ -18,8 +18,18 @@ final class AppModel: ObservableObject {
     let engine = CaptureEngine()
     let library: LibraryModel
     let backup: BackupModel
+    let shelf: ShelfModel
 
     @Published var page = Page.capture
+    /// Shows the VHS library instead of the editor. The app starts with whatever was used last.
+    @Published var showsShelves: Bool {
+        didSet {
+            store(showsShelves, "showsShelves")
+            updateMonitorVolume()
+        }
+    }
+    /// Someone is working on a cover in the library. Leaving now would lose the changes.
+    @Published var isDesigning = false
     @Published var showsSettings: Bool { didSet { store(showsSettings, "showsSettings") } }
 
     @Published var showsSetup = false
@@ -61,7 +71,7 @@ final class AppModel: ObservableObject {
         didSet { store(stereoRepair, "stereoRepair"); engine.setStereoRepair(stereoRepair) }
     }
     @Published var monitorVolume: Double {
-        didSet { store(monitorVolume, "monitorVolume"); engine.setMonitorVolume(Float(monitorVolume)) }
+        didSet { store(monitorVolume, "monitorVolume"); updateMonitorVolume() }
     }
     /// 0 turns this off.
     @Published var stopAfterMinutes: Int { didSet { store(stopAfterMinutes, "stopAfterMinutes") } }
@@ -88,6 +98,8 @@ final class AppModel: ObservableObject {
         library = LibraryModel(defaults: defaults)
         backup = BackupModel(defaults: defaults)
         showsSettings = defaults.object(forKey: "showsSettings") as? Bool ?? true
+        showsShelves = defaults.bool(forKey: "showsShelves")
+        shelf = ShelfModel(library: library, defaults: defaults)
         let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
         folder = defaults.string(forKey: "folder").map { URL(fileURLWithPath: $0, isDirectory: true) } ?? movies
@@ -105,6 +117,7 @@ final class AppModel: ObservableObject {
         stopAfterMinutes = defaults.integer(forKey: "stopAfterMinutes")
         stopWhenIdle = defaults.object(forKey: "stopWhenIdle") as? Bool ?? true
         library.onDetailsChange = { [backup] in backup.detailsChanged($0) }
+        shelf.model = self
     }
 
     private func store(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }
@@ -116,7 +129,7 @@ final class AppModel: ObservableObject {
         engine.onEvent = { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
         }
-        engine.setMonitorVolume(Float(monitorVolume))
+        updateMonitorVolume()
         engine.setStereoRepair(stereoRepair)
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -126,6 +139,9 @@ final class AppModel: ObservableObject {
         // At the first launch, the setup explains why macOS asks before it does.
         if !showsSetup || CaptureEngine.isAccessDecided { await requestAccess() }
     }
+
+    /// A VCR that is still running must not be heard over a film in the library.
+    private func updateMonitorVolume() { engine.setMonitorVolume(showsShelves ? 0 : Float(monitorVolume)) }
 
     func requestAccess() async {
         let result = await CaptureEngine.requestAccess()
@@ -149,6 +165,7 @@ final class AppModel: ObservableObject {
 
     func openSetup() {
         guard !status.isRecording else { return }
+        showsShelves = false
         page = .capture
         signal = SignalCheck()
         showsSetup = true
@@ -277,6 +294,7 @@ final class AppModel: ObservableObject {
     func showLastRecording() {
         library.refresh(folder: folder, recording: recordingURL)
         library.selection = lastRecording
+        showsShelves = false
         page = .library
     }
 
@@ -388,8 +406,28 @@ final class AppModel: ObservableObject {
         if panel.runModal() == .OK { addVideos(panel.urls) }
     }
 
+    /// Shows the library. Not while recording, because drawing and playing could cost frames.
+    var canShowShelves: Bool { !status.isRecording && !showsSetup }
+
+    func openShelves() {
+        guard canShowShelves else { return }
+        showsShelves = true
+    }
+
+    /// Videos opened in the Finder or dropped on the icon of the app.
+    func openVideos(_ files: [URL]) {
+        guard canAddVideos else {
+            notice = Notice(title: String(localized: "The video can’t be opened right now"), text: String(localized: "Please wait until the recording or the copy is finished."))
+            return
+        }
+        addVideos(files)
+    }
+
     func addVideos(_ files: [URL]) {
         guard canAddVideos else { return }
+        // Right after the launch, the list is still empty.
+        library.refresh(folder: folder, recording: recordingURL)
+        let known = Set(library.recordings.map(\.url.standardizedFileURL.path))
         library.importVideos(files, to: folder) { [weak self] added, problem in
             guard let self else { return }
             library.refresh(folder: folder, recording: recordingURL)
@@ -400,6 +438,7 @@ final class AppModel: ObservableObject {
                     library.search = ""
                     library.selection = match.url
                     page = .library
+                    if showsShelves { shelf.open(match, isNew: !known.contains(match.url.standardizedFileURL.path)) }
                 }
             }
             if let problem { notice = Notice(title: String(localized: "Some videos could not be added"), text: problem) }

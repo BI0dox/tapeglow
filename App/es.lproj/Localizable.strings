@@ -327,3 +327,13 @@
 "“%@” is not connected." = "«%@» no está conectado.";
 "“%@” is now in Photos." = "«%@» ya está en Fotos.";
 "“%@”: %@" = "«%@»: %@";
+"VHS Library" = "Videoteca VHS";
+"Editor and Recorder" = "Editor y grabación";
+"Your recordings as tapes on a shelf" = "Tus grabaciones como cintas en una estantería";
+"Available again once the recording is finished" = "Disponible de nuevo cuando termine la grabación";
+"The video can’t be opened right now" = "El vídeo no se puede abrir ahora mismo";
+"Please wait until the recording or the copy is finished." = "Espera a que termine la grabación o la copia.";
+"The library could not be saved" = "No se ha podido guardar la videoteca";
+"The cover isn’t finished yet" = "La carátula aún no está lista";
+"If you quit now, your changes to the cover will be lost." = "Si sales ahora, perderás los cambios de la carátula.";
+"Keep Designing" = "Seguir diseñando";

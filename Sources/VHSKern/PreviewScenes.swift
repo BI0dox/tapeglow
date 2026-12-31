@@ -70,11 +70,15 @@ public enum PreviewScenes {
         return end > .zero ? movie : nil
     }
 
-    /// A still picture for the list, if possible one that shows something.
-    public static func still(of asset: AVAsset, duration: Double) async -> CGImage? {
-        let generator = generator(for: asset)
+    /// A still picture for the list or for a cover, if possible one that shows something.
+    /// - Parameter share: Where to look first, as a share of the duration.
+    public static func still(
+        of asset: AVAsset, duration: Double, near share: Double = 0.3, size: CGSize = CGSize(width: 160, height: 120)
+    ) async -> CGImage? {
+        let generator = generator(for: asset, size: size)
         var fallback: CGImage?
-        for time in [min(duration * 0.3, 120), duration * 0.3, duration * 0.5, duration * 0.7, duration * 0.1] {
+        let first = share == 0.3 ? min(duration * 0.3, 120) : duration * share
+        for time in [first, duration * share, duration * (share + 0.07), duration * 0.5, duration * 0.7, duration * 0.1] {
             guard !Task.isCancelled,
                   let image = try? await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image
             else { continue }
@@ -84,9 +88,9 @@ public enum PreviewScenes {
         return fallback
     }
 
-    private static func generator(for asset: AVAsset) -> AVAssetImageGenerator {
+    private static func generator(for asset: AVAsset, size: CGSize = CGSize(width: 160, height: 120)) -> AVAssetImageGenerator {
         let generator = AVAssetImageGenerator(asset: asset)
-        generator.maximumSize = CGSize(width: 160, height: 120)
+        generator.maximumSize = size
         generator.appliesPreferredTrackTransform = true
         return generator
     }

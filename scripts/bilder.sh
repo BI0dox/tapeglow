@@ -20,9 +20,11 @@ shoot() { # state, file name, language
     rm -f "$work/fenster"
     VHS_DEMO="$state" VHS_DEMO_FENSTER="$work/fenster" "$app/Contents/MacOS/VHSDigitalisierer" -AppleLanguages "($language)" &
     local pid=$!
-    for _ in $(seq 80); do [[ -s "$work/fenster" ]] && break; sleep 0.5; done
+    for _ in $(seq 160); do [[ -s "$work/fenster" ]] && break; sleep 0.5; done
     [[ -s "$work/fenster" ]] || { echo "No window for $state"; kill $pid; return 1; }
-    screencapture -x -o "-l$(cat "$work/fenster")" "$target/$name.png"
+    # The library takes its picture itself.
+    if [[ -s "$work/fenster.png" ]]; then mv "$work/fenster.png" "$target/$name.png"
+    else screencapture -x -o "$(cat "$work/fenster")" "$target/$name.png"; fi
     kill $pid
     wait $pid 2>/dev/null || true
 }
@@ -44,6 +46,9 @@ for language in fr es; do
         shoot "$state" "$state-$language" "$language"
     done
 done
+for state in bibliothek bibliothek-film bibliothek-einband; do shoot "$state" "$state"; done
+shoot bibliothek bibliothek-deutsch de
+shoot bibliothek-einband bibliothek-einband-fr fr
 export VHS_DEMO_DUNKEL=1
 shoot aufnahme aufnahme-dunkel
 shoot infos infos-dunkel

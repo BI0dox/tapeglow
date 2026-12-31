@@ -2,6 +2,7 @@
 import AppKit
 import AVFoundation
 import VHSKern
+import WebKit
 
 /// Sample states for tests and pictures. The finished app does not contain them.
 /// With the environment variable `VHS_DEMO=aufnahme` the app starts in that state, see scripts/bilder.sh.
@@ -9,6 +10,7 @@ import VHSKern
 enum Demo: String, CaseIterable {
     case ohneGeraet = "ohne-geraet", aufnahme, raender, verbessern, infos, teilen
     case kapitel, schneiden, korrektur, datum, einrichtung, einrichtungFertig = "einrichtung-fertig"
+    case bibliothek, bibliothekFilm = "bibliothek-film", bibliothekEinband = "bibliothek-einband"
 
     static let current = ProcessInfo.processInfo.environment["VHS_DEMO"].flatMap(Demo.init)
 
@@ -27,6 +29,13 @@ enum Demo: String, CaseIterable {
         model.folder = folder
         model.access = .granted
         let library = model.library
+        if [.bibliothek, .bibliothekFilm, .bibliothekEinband].contains(self) {
+            try DemoFilms.fill(folder)
+            library.refresh(folder: folder, recording: nil)
+            DemoFilms.describe(library)
+            model.showsShelves = true
+            return
+        }
         for (index, name) in ["Summer 1994", "First day of school", "Christmas at Grandma’s"].enumerated() {
             let file = folder.appendingPathComponent("\(name).mp4")
             try Data(count: 1_000).write(to: file)
@@ -45,7 +54,7 @@ enum Demo: String, CaseIterable {
             for: first)
 
         switch self {
-        case .ohneGeraet: break
+        case .ohneGeraet, .bibliothek, .bibliothekFilm, .bibliothekEinband: break
         case .einrichtung: model.showsSetup = true
         case .einrichtungFertig:
             model.videoDevices = [DeviceInfo(id: "v", name: "AV to USB2.0", isUSB: true)]
@@ -122,10 +131,74 @@ enum Demo: String, CaseIterable {
         NSApp.activate(ignoringOtherApps: true)
         Self.previewLayer(in: window.contentView?.layer)?.contents = Self.picture(faded: true)
         if environment["VHS_DEMO_PROBE"] != nil { await probe(model, window) }
+        if model.showsShelves { await showShelves(model.shelf) }
         try? await Task.sleep(for: .seconds(1))
         if let path = environment["VHS_DEMO_FENSTER"] {
-            try? "\((window.attachedSheet ?? window).windowNumber)".write(toFile: path, atomically: true, encoding: .utf8)
+            var target = "-l\((window.attachedSheet ?? window).windowNumber)"
+            // Pictures of the screen show web pages only in part on test machines, so the page draws its own.
+            if model.showsShelves, let picture = await Self.picture(of: model.shelf) {
+                try? picture.write(to: URL(fileURLWithPath: path + ".png"))
+                target = "done"
+            }
+            try? target.write(toFile: path, atomically: true, encoding: .utf8)
         }
+    }
+
+    /// The graphics of test machines lose the content of accelerated canvases.
+    static let readableCanvases = WKUserScript(source: """
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (kind, options) {
+            return getContext.call(this, kind, kind === '2d' ? { ...options, willReadFrequently: true } : options);
+        };
+        """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+
+    /// Canvases stay empty in snapshots, so images take their place.
+    private static func picture(of shelf: ShelfModel) async -> Data? {
+        _ = try? await shelf.page?.callAsyncJavaScript("""
+            for (const canvas of document.querySelectorAll('canvas')) {
+                if (!canvas.offsetWidth) continue;
+                const image = new Image(), style = getComputedStyle(canvas);
+                let source = canvas;
+                const gl = canvas.getContext('webgl2');
+                if (gl) {
+                    // Test machines only hand out what is read directly.
+                    library.parts.draw();
+                    const { width, height } = canvas, bytes = new Uint8Array(width * height * 4);
+                    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+                    source = Object.assign(document.createElement('canvas'), { width, height });
+                    const context = source.getContext('2d'), flipped = context.createImageData(width, height);
+                    for (let y = 0; y < height; y++)
+                        flipped.data.set(bytes.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4);
+                    context.putImageData(flipped, 0, 0);
+                }
+                image.src = source.toDataURL();
+                await image.decode();
+                Object.assign(image.style, {
+                    position: 'absolute', left: canvas.offsetLeft + 'px', top: canvas.offsetTop + 'px', zIndex: style.zIndex,
+                    width: canvas.offsetWidth + 'px', height: canvas.offsetHeight + 'px', transform: style.transform, transformOrigin: style.transformOrigin,
+                });
+                image.className = 'frozen';
+                canvas.after(image);
+            }
+            """, arguments: [:], in: nil, contentWorld: .page)
+        try? await Task.sleep(for: .milliseconds(500))
+        let image = try? await shelf.page?.takeSnapshot(configuration: nil)
+        _ = try? await shelf.page?.callAsyncJavaScript(
+            "document.querySelectorAll('.frozen').forEach(i => i.remove())", arguments: [:], in: nil, contentWorld: .page)
+        return image?.tiffRepresentation.flatMap(NSBitmapImageRep.init)?.representation(using: .png, properties: [:])
+    }
+
+    private func showShelves(_ shelf: ShelfModel) async {
+        for _ in 0..<60 where !shelf.isShown { try? await Task.sleep(for: .milliseconds(500)) }
+        try? await Task.sleep(for: .seconds(4))
+        let script: String
+        switch self {
+        case .bibliothekFilm: script = "library.parts.settings.auto = false; document.querySelectorAll('#list button')[6].click()"
+        case .bibliothekEinband: script = "library.parts.design(library.parts.tapes[0])"
+        default: return
+        }
+        shelf.page?.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page)
+        try? await Task.sleep(for: .seconds(self == .bibliothekFilm ? 9 : 3))
     }
 
     /// Runs every view through several window sizes. A layout that never settles crashes the app here.
@@ -138,6 +211,9 @@ enum Demo: String, CaseIterable {
                     model.showsSettings = shows
                     try? await Task.sleep(for: .milliseconds(400))
                 }
+                model.showsShelves = true
+                try? await Task.sleep(for: .milliseconds(700))
+                model.showsShelves = false
                 model.page = .library
                 for page in [LibraryModel.Page.info, .chapters, .cut, .enhance, .share] {
                     model.library.page = page
@@ -186,6 +262,74 @@ enum Demo: String, CaseIterable {
         fill(0.85, 0.20, 0.18); context.fill(CGRect(x: 210, y: 90, width: 90, height: 130))
         fill(0.96, 0.96, 0.94); context.fill(CGRect(x: 240, y: 90, width: 30, height: 130))
         return context.makeImage()!
+    }
+}
+
+/// Short films made of drawings, so that the library has something to show.
+@MainActor
+enum DemoFilms {
+    private static let years = [1991, 0, 1988, 0, 1994, 0, 0, 1993, 0, 1995, 0, 0, 1992, 1995, 1997, 0]
+    private static var folder: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../scripts/demo-films").standardizedFileURL
+    }
+    private static let titles = [
+        "Summer by the Sea", "Neon Drive", "Christmas at Grandma’s", "Space Station Tangle", "Skiing Holiday", "Inspector Fog",
+        "Robbie the Robot", "Lisa’s Birthday", "The Silent Deep", "Garden Party", "Light on the Moor", "Eagle Pass Railway",
+        "Back to the Sea", "Jonah’s Birthday", "Village Fair", "Robbie Goes on Holiday",
+    ]
+
+    static func fill(_ target: URL) throws {
+        for (index, title) in titles.enumerated() {
+            let file = target.appendingPathComponent("\(title).mp4")
+            let stills = (1...4).compactMap { NSImage(contentsOf: folder.appendingPathComponent("\(title)-\($0).jpg")) }
+                .compactMap { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+            guard !stills.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+            try write(stills, to: file)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date().addingTimeInterval(Double(-index) * 3_600)], ofItemAtPath: file.path)
+        }
+    }
+
+    static func describe(_ library: LibraryModel) {
+        for (recording, year) in zip(library.recordings, years) where year > 0 {
+            library.update(RecordingInfo(title: recording.name, year: year, month: year % 2 == 0 ? 12 : nil), for: recording)
+        }
+    }
+
+    /// Eight seconds, during which the picture slowly comes closer.
+    static func write(_ stills: [CGImage], to file: URL, frames: Int = 80) throws {
+        let writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 640, AVVideoHeightKey: 480,
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 640, kCVPixelBufferHeightKey as String: 480,
+        ])
+        writer.add(input)
+        guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<frames {
+            while !input.isReadyForMoreMediaData, writer.status == .writing { usleep(2_000) }
+            var buffer: CVPixelBuffer?
+            guard let pool = adaptor.pixelBufferPool, CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == kCVReturnSuccess,
+                  let buffer else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+            CVPixelBufferLockBaseAddress(buffer, [])
+            if let context = CGContext(
+                data: CVPixelBufferGetBaseAddress(buffer), width: 640, height: 480, bitsPerComponent: 8,
+                bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) {
+                let closer = CGFloat(frame % 20) * 1.5
+                context.draw(stills[frame / 20 % stills.count], in: CGRect(x: -closer, y: -closer, width: 640 + 2 * closer, height: 480 + 2 * closer))
+            }
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10))
+        }
+        input.markAsFinished()
+        let done = DispatchSemaphore(value: 0)
+        writer.finishWriting { done.signal() }
+        done.wait()
+        guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     }
 }
 #endif
