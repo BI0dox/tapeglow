@@ -22,6 +22,7 @@ async function open(info, given) {
   $('sname').textContent = tr('designing', tape.title);
   $('studio').classList.remove('off');
   show();
+  repaint();
   loadStills();
   $('sdone').focus({ preventScroll: true });
   return new Promise(resolve => (finish = resolve));

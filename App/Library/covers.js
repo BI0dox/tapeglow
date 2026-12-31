@@ -3,6 +3,7 @@ import { tr } from './strings.js';
 
 export const FRONT = 424, SPINE = 113, BACK = FRONT + SPINE, WIDTH = BACK + FRONT, HEIGHT = 768;
 export const COLORS = ['#2f6fd0', '#c23b2e', '#2ca6a4', '#e0567f', '#4c8f3f', '#e8743b', '#5e5ce6', '#8c2f24', '#0e5561', '#7a2d6e', '#1a1f3d', '#167f7a'];
+const NIGHT = ['#1a0b3b', '#0f3d5c', '#4a1450', '#1a1f3d'];
 export const FONTS = { marker: '"Permanent Marker",cursive', poster: '"Bowlby One",sans-serif', typewriter: '"Special Elite",serif', neon: 'Monoton,sans-serif', plain: 'system-ui,sans-serif' };
 export const SIDES = { front: [0, FRONT], spine: [FRONT, SPINE], rear: [BACK, FRONT], whole: [0, WIDTH] };
 
@@ -53,9 +54,10 @@ function fill(g, image, w, h) {
 
 /** What the sleeve looks like as long as nobody has changed it. */
 export function look(tape, design) {
-  const h = hash(tape.id), chance = n => random((h % 9973) + n), font = ['poster', 'typewriter', 'neon'][Math.floor(chance(1) * 3)];
+  const h = hash(tape.id), chance = n => random((h % 9973) + n), font = chance(1) < 0.45 ? 'poster' : chance(1) < 0.85 ? 'typewriter' : 'neon';
+  const choice = font === 'neon' ? NIGHT : COLORS;
   return {
-    color: design?.color || COLORS[Math.floor(chance(2) * COLORS.length)],
+    color: design?.color || choice[Math.floor(chance(2) * choice.length)],
     style: design?.style || (chance(0) < 0.36 ? 'label' : 'picture'),
     title: design?.title ?? true,
     font: FONTS[font], isNeon: font === 'neon',
