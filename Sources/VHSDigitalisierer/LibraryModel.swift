@@ -95,6 +95,8 @@ final class LibraryModel: ObservableObject {
     /// Dates seen in the picture, for each recording that has been searched.
     @Published var foundDates: [URL: [FoundDate]] = [:]
     @Published var dateProgress: Double?
+    /// The recording that someone wants to remove, while the app asks whether to do so.
+    @Published var removing: Recording?
     /// Told about each change of details, such as title, photo or chapters.
     var onDetailsChange: (URL) -> Void = { _ in }
 
@@ -138,6 +140,8 @@ final class LibraryModel: ObservableObject {
 
     func update(_ info: RecordingInfo, for recording: Recording) {
         guard info != self.info(for: recording) else { return }
+        // A late change must not bring back the details of a recording that was just removed.
+        guard !isRemoved(recording.url) else { return }
         infos[recording.url] = info
         do {
             try store(for: recording.url).save(info, for: recording.url)
@@ -177,6 +181,26 @@ final class LibraryModel: ObservableObject {
     private func loadCover() {
         // Load from data, because NSImage would otherwise keep the old picture after it was replaced.
         cover = selection.flatMap { try? Data(contentsOf: store(for: $0).coverURL($0)) }.flatMap(NSImage.init(data:))
+    }
+
+    // MARK: Removing
+
+    private func isRemoved(_ url: URL) -> Bool {
+        // Without the folder, its disk is missing, which is worth a message.
+        !FileManager.default.fileExists(atPath: url.path)
+            && FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path)
+    }
+
+    /// Moves the recording to the Trash and selects the one next to it.
+    func remove(_ recording: Recording) throws {
+        let visible = visibleRecordings
+        try store(for: recording.url).trash(recording.url)
+        guard selection == recording.url else { return }
+        adjustmentsTask?.cancel()
+        let index = visible.firstIndex { $0.url == recording.url }
+        selection = index.flatMap { index in
+            index + 1 < visible.count ? visible[index + 1].url : index > 0 ? visible[index - 1].url : nil
+        }
     }
 
     // MARK: Chapters

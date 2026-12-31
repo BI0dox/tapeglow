@@ -352,3 +352,9 @@
 "30 seconds" = "30 secondes";
 "1 minute" = "1 minute";
 "2 minutes" = "2 minutes";
+"Remove …" = "Supprimer…";
+"Remove “%@”?" = "Supprimer « %@ » ?";
+"Move to Trash" = "Placer dans la corbeille";
+"The video and its details will be moved to the Trash. You can put them back from there." = "La vidéo et ses informations seront placées dans la corbeille. Vous pourrez les remettre en place depuis celle-ci.";
+"The video and its details will be moved to the Trash. You can put them back from there. The backup copy is kept." = "La vidéo et ses informations seront placées dans la corbeille. Vous pourrez les remettre en place depuis celle-ci. La copie de sauvegarde est conservée.";
+"The recording could not be removed" = "L’enregistrement n’a pas pu être supprimé";

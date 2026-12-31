@@ -37,6 +37,28 @@ final class ArchiveTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: aside, encoding: .utf8), "kaputt")
     }
 
+    func testTrashTakesEverythingOfOneVideo() throws {
+        let store = ArchiveStore(folder: folder)
+        let other = folder.appendingPathComponent("Urlaub.mov")
+        // Unique, because it ends up in the real Trash.
+        let video = folder.appendingPathComponent("Tapeglow test \(UUID().uuidString).mp4")
+        for file in [video, other] {
+            try Data(count: 10).write(to: file)
+            try store.save(RecordingInfo(title: "Ostsee"), for: file)
+            try store.setDesign(Data("{}".utf8), for: file)
+        }
+        try store.trash(video)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: video.path))
+        XCTAssertFalse(store.hasEntry(for: video))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
+        XCTAssertEqual(store.info(for: other)?.title, "Ostsee")
+
+        // If the video can't be moved, its details stay as well.
+        try store.save(RecordingInfo(title: "Ostsee"), for: video)
+        XCTAssertThrowsError(try store.trash(video))
+        XCTAssertTrue(store.hasEntry(for: video))
+    }
+
     func testKeepsShelvesAndDesigns() throws {
         let store = ArchiveStore(folder: folder)
         XCTAssertNil(store.shelves())

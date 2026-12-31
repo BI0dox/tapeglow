@@ -445,6 +445,20 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func remove(_ recording: Recording) {
+        guard !library.isBusy else { return }
+        do {
+            try library.remove(recording)
+            backup.forget(recording.url)
+            if lastRecording?.path == recording.url.path { lastRecording = nil }
+        } catch {
+            notice = Notice(
+                title: String(localized: "The recording could not be removed"), text: error.localizedDescription)
+        }
+        library.refresh(folder: folder, recording: recordingURL)
+        refreshFreeSpace()
+    }
+
     func chooseFolder() {
         // During a recording, the free space of this folder is being watched.
         guard !status.isRecording else { return }

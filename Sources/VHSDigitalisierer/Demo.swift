@@ -11,7 +11,7 @@ enum Demo: String, CaseIterable {
     case ohneGeraet = "ohne-geraet", aufnahme, raender, verbessern, infos, teilen
     case kapitel, schneiden, korrektur, datum, einrichtung, einrichtungFertig = "einrichtung-fertig"
     case bibliothek, bibliothekFilm = "bibliothek-film", bibliothekEinband = "bibliothek-einband"
-    case erinnerung
+    case erinnerung, entfernen
 
     static let current = ProcessInfo.processInfo.environment["VHS_DEMO"].flatMap(Demo.init)
 
@@ -112,7 +112,7 @@ enum Demo: String, CaseIterable {
                 model.lastRecording = first.url
                 model.backup.use(folder.deletingLastPathComponent().appendingPathComponent("Backup disk", isDirectory: true))
             }
-        case .verbessern, .infos, .teilen, .korrektur:
+        case .verbessern, .infos, .teilen, .korrektur, .entfernen:
             library.analysis = RecordingAnalysis(
                 duration: 4_521, segments: [10...2_000, 2_020...4_500], tones: .full, gain: 1.4)
             library.comparison = LibraryModel.Comparison(
@@ -123,6 +123,7 @@ enum Demo: String, CaseIterable {
                 library.setAdjustments(PictureAdjustments(brightness: 0.3, saturation: 0.2, warmth: -0.25))
                 library.cutOut(0...12, of: first)
             }
+            if self == .entfernen { library.removing = first }
             library.page = self == .infos ? .info : self == .teilen ? .share : .enhance
             model.page = .library
         }

@@ -175,6 +175,45 @@ final class RegressionTests: XCTestCase {
         XCTAssertEqual(model.library.recordings.count, 1)
     }
 
+    func testRemovesRecordings() throws {
+        let model = model()
+        let library = model.library
+        let names = (1...3).map { "Tapeglow test \($0) \(UUID().uuidString)" }
+        for (index, name) in names.enumerated() {
+            let file = folder.appendingPathComponent("\(name).mp4")
+            try Data(count: 1_000).write(to: file)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date().addingTimeInterval(Double(-index) * 3_600)], ofItemAtPath: file.path)
+        }
+        library.refresh(folder: folder, recording: nil)
+        XCTAssertEqual(library.recordings.map(\.name), names)
+        let second = library.recordings[1]
+        library.update(RecordingInfo(title: "Beach", year: 1994), for: second)
+        library.selection = second.url
+        model.lastRecording = second.url
+
+        model.remove(second)
+        XCTAssertNil(model.notice)
+        XCTAssertNil(model.lastRecording)
+        XCTAssertEqual(library.recordings.map(\.name), [names[0], names[2]])
+        XCTAssertEqual(library.selected?.name, names[2])
+        // A change that arrives late does not bring the details back.
+        library.update(RecordingInfo(title: "Late"), for: second)
+        XCTAssertFalse(ArchiveStore(folder: folder).hasEntry(for: second.url))
+        XCTAssertNil(library.message)
+
+        // Another one than the selected recording
+        model.remove(library.recordings[0])
+        XCTAssertEqual(library.selected?.name, names[2])
+        // The file is gone already.
+        let last = library.recordings[0]
+        try FileManager.default.removeItem(at: last.url)
+        model.remove(last)
+        XCTAssertNotNil(model.notice)
+        XCTAssertTrue(library.recordings.isEmpty)
+        XCTAssertNil(library.selection)
+    }
+
     func testLossSummary() {
         XCTAssertNil(CaptureEngine.Losses(frames: 2, audioSeconds: 0.02).summary)
         XCTAssertEqual(
