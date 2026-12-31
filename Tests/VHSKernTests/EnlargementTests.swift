@@ -38,11 +38,11 @@ final class EnlargementTests: XCTestCase {
 
     func testEnlargedPictureMatchesTheOriginal() throws {
         let source = try buffer { x, y in UInt8(40 + x / 2 + y / 2) }
-        // Some color, so that a wrong conversion shows.
+        // Some color on the left, so that a wrong conversion shows. White itself cannot have any.
         CVPixelBufferLockBaseAddress(source, [])
         let base = CVPixelBufferGetBaseAddress(source)!.assumingMemoryBound(to: UInt8.self)
         for y in 0..<144 {
-            for x in 0..<128 {
+            for x in 0..<64 {
                 base[y * CVPixelBufferGetBytesPerRow(source) + x * 4] = 110
                 base[y * CVPixelBufferGetBytesPerRow(source) + x * 4 + 2] = 150
             }

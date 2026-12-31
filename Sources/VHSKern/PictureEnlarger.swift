@@ -63,8 +63,7 @@ final class PictureEnlarger {
         let vertical = Double(height) / Double(CVPixelBufferGetHeight(frame))
         let horizontal = Double(width) / Double(CVPixelBufferGetWidth(frame))
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        // Values beyond white would otherwise come out darker than white after sharpening.
-        let enlarged = picture.applyingFilter("CIColorClamp").clampedToExtent()
+        let enlarged = picture.clampedToExtent()
             .applyingFilter("CILanczosScaleTransform", parameters: [
                 kCIInputScaleKey: vertical, kCIInputAspectRatioKey: horizontal / vertical,
             ])
