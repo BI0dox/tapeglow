@@ -11,8 +11,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: swift build --build-tests 2>&1 | grep -E "error|warning: (var|unused)|Compiling|Build" | tail -40
-      - run: swift test --skip-build --filter 'ShelfTests|ArchiveTests|SnapshotTests' 2>&1 | tail -150
+      - run: |
+          set -o pipefail; swift build --build-tests 2>&1 | grep -E "error|warning|Build" | tail -40
+      - run: |
+          swift test --skip-build --filter 'ShelfTests|ArchiveTests|SnapshotTests' 2>&1 | tail -150
   pictures:
     runs-on: xcode-27
     timeout-minutes: 15
