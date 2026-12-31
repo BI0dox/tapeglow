@@ -44,6 +44,9 @@ for language in fr es; do
         shoot "$state" "$state-$language" "$language"
     done
 done
+for state in bibliothek bibliothek-film bibliothek-einband; do shoot "$state" "$state"; done
+shoot bibliothek bibliothek-deutsch de
+shoot bibliothek-einband bibliothek-einband-fr fr
 export VHS_DEMO_DUNKEL=1
 shoot aufnahme aufnahme-dunkel
 shoot infos infos-dunkel

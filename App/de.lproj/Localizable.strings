@@ -327,3 +327,10 @@
 "“%@” is not connected." = "„%@“ ist nicht angeschlossen.";
 "“%@” is now in Photos." = "„%@“ liegt jetzt in Fotos.";
 "“%@”: %@" = "„%@“: %@";
+"VHS Library" = "VHS-Bibliothek";
+"Editor and Recorder" = "Editor und Aufnahme";
+"Your recordings as tapes on a shelf" = "Deine Aufnahmen als Kassetten im Regal";
+"Available again once the recording is finished" = "Geht wieder, sobald die Aufnahme fertig ist";
+"The video can’t be opened right now" = "Das Video lässt sich gerade nicht öffnen";
+"Please wait until the recording or the copy is finished." = "Bitte warte, bis die Aufnahme oder die Kopie fertig ist.";
+"The library could not be saved" = "Die Bibliothek ließ sich nicht speichern";

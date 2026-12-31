@@ -5,6 +5,19 @@ struct ContentView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
+        Group {
+            if model.showsShelves { ShelfView(shelf: model.shelf) } else { editor }
+        }
+        // No minimum size here: with an inspector the layout of macOS 27 then never settles, and the app
+        // crashes on launch. The columns keep the window wide enough. scripts/bilder.sh checks this.
+        .sheet(isPresented: $model.showsSetup, onDismiss: model.setupClosed) { SetupView(model: model) }
+        // While the setup is open, it shows the messages itself.
+        .alert(item: Binding { model.showsSetup ? nil : model.notice } set: { model.notice = $0 }) { notice in
+            Alert(title: Text(notice.title), message: Text(notice.text), dismissButton: .default(Text("OK")))
+        }
+    }
+
+    private var editor: some View {
         NavigationSplitView {
             SidebarView(
                 model: model, library: model.library, page: model.page,
@@ -15,13 +28,6 @@ struct ContentView: View {
             case .capture: CaptureView(model: model)
             case .library: LibraryDetail(library: model.library, isRecording: model.status.isRecording)
             }
-        }
-        // No minimum size here: with an inspector the layout of macOS 27 then never settles, and the app
-        // crashes on launch. The columns keep the window wide enough. scripts/bilder.sh checks this.
-        .sheet(isPresented: $model.showsSetup, onDismiss: model.setupClosed) { SetupView(model: model) }
-        // While the setup is open, it shows the messages itself.
-        .alert(item: Binding { model.showsSetup ? nil : model.notice } set: { model.notice = $0 }) { notice in
-            Alert(title: Text(notice.title), message: Text(notice.text), dismissButton: .default(Text("OK")))
         }
     }
 }

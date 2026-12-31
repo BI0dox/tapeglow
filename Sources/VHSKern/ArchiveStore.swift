@@ -12,10 +12,13 @@ public struct ArchiveStore: Sendable {
 
     private func infoURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".json") }
     public func coverURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".jpg") }
+    /// A cover that was designed for the tape in the library, with all its pictures.
+    public func designURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".cover") }
+    private var shelvesURL: URL { folder.appendingPathComponent("library.shelves") }
 
     /// Whether there are details or a photo for this file name, even if the video itself is missing.
     public func hasEntry(for video: URL) -> Bool {
-        [infoURL(video), coverURL(video)].contains { FileManager.default.fileExists(atPath: $0.path) }
+        [infoURL(video), coverURL(video), designURL(video)].contains { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     public func info(for video: URL) -> RecordingInfo? {
@@ -65,7 +68,7 @@ public struct ArchiveStore: Sendable {
     /// Copies details and photo unchanged to the folder of a backup copy.
     func mirror(_ video: URL, to copy: URL) throws {
         let target = ArchiveStore(folder: copy.deletingLastPathComponent())
-        for (from, to) in [(infoURL(video), target.infoURL(copy)), (coverURL(video), target.coverURL(copy))] {
+        for (from, to) in [(infoURL(video), target.infoURL(copy)), (coverURL(video), target.coverURL(copy)), (designURL(video), target.designURL(copy))] {
             guard FileManager.default.fileExists(atPath: from.path) else { continue }
             let data = try Data(contentsOf: from)
             guard data != (try? Data(contentsOf: to)) else { continue }
@@ -89,6 +92,32 @@ public struct ArchiveStore: Sendable {
         if FileManager.default.fileExists(atPath: cover.path) {
             try Data(contentsOf: cover).write(to: coverURL(copy), options: .atomic)
         }
+    }
+
+    // MARK: Library
+
+    /// Saves the design of a cover as JSON, or removes it.
+    public func setDesign(_ design: Data?, for video: URL) throws {
+        let url = designURL(video)
+        if let design {
+            try createFolder()
+            try design.write(to: url, options: .atomic)
+        } else if FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        }
+    }
+
+    /// The shelves and the places of all tapes as JSON.
+    public func shelves() -> Data? { try? Data(contentsOf: shelvesURL) }
+
+    public func saveShelves(_ shelves: Data) throws {
+        try createFolder()
+        if let old = self.shelves(), (try? JSONSerialization.jsonObject(with: old)) == nil {
+            // Keep a file that can't be read, perhaps it can still be rescued.
+            let aside = FileNaming.freeURL(in: folder, baseName: "library (unlesbar)", fileExtension: "shelves")
+            try FileManager.default.moveItem(at: shelvesURL, to: aside)
+        }
+        try shelves.write(to: shelvesURL, options: .atomic)
     }
 
     private func createFolder() throws {

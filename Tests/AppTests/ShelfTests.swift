@@ -1,0 +1,184 @@
+import AVFoundation
+import VHSKern
+import WebKit
+import XCTest
+@testable import VHSDigitalisierer
+
+/// Runs the library with a real film in a real window.
+@MainActor
+final class ShelfTests: XCTestCase {
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shelf-\(UUID().uuidString)", isDirectory: true)
+    private var defaults = UserDefaults(suiteName: "test-\(UUID().uuidString)")!
+    private var window: NSWindow?
+
+    override func setUp() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        window?.contentView = nil
+        window?.close()
+        try FileManager.default.removeItem(at: folder)
+    }
+
+    private func still(_ red: CGFloat, _ green: CGFloat) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 640, height: 480, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        // Without a pattern, it would count as an empty picture.
+        for column in 0..<16 {
+            context.setFillColor(red: red * CGFloat(column) / 15, green: green * CGFloat(column) / 15, blue: 0.2, alpha: 1)
+            context.fill(CGRect(x: column * 40, y: 0, width: 40, height: 480))
+        }
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    private func film(_ name: String, in folder: URL? = nil, frames: Int = 60) throws -> URL {
+        let file = (folder ?? self.folder).appendingPathComponent(name)
+        try DemoFilms.write([still(1, 0.2), still(0.2, 1)], to: file, frames: frames)
+        return file
+    }
+
+    private func model() -> AppModel {
+        let model = AppModel(defaults: defaults)
+        model.folder = folder
+        return model
+    }
+
+    private func show(_ model: AppModel) async throws {
+        window?.contentView = nil
+        window?.close()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = model.shelf.makePage()
+        window.makeKeyAndOrderFront(nil)
+        self.window = window
+        try await wait("the room appears") { model.shelf.isShown }
+    }
+
+    private func wait(_ what: String, seconds: Double = 45, until condition: () async throws -> Bool) async throws {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if try await condition() { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTFail("Took too long: \(what)")
+        throw CancellationError()
+    }
+
+    @discardableResult
+    private func js(_ model: AppModel, _ script: String) async throws -> Any? {
+        let page = try XCTUnwrap(model.shelf.page)
+        return try await page.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)
+    }
+
+    func testPlaysAndRemembers() async throws {
+        let video = try film("Holiday.mp4")
+        _ = try film("Birthday.mp4")
+        let before = try Data(contentsOf: video)
+        let model = model()
+        try await show(model)
+        XCTAssertEqual(try await js(model, "return library.state.tapes") as? Int, 2)
+        let recording = try XCTUnwrap(model.library.recordings.first { $0.name == "Holiday" })
+        // Opened from outside: off the shelf, into the VCR, and the film runs.
+        model.shelf.open(recording, isNew: false)
+        try await wait("the film plays") {
+            let state = try await js(model, "return [library.state.playing, library.state.time > 0.5]") as? [Any]
+            return state?.first as? String == "Holiday.mp4" && state?.last as? Bool == true
+        }
+        // Its picture arrives on the tube: the colors of the film are red and green, not the blue of an empty VCR.
+        try await js(model, "library.parts.player.mode = 'pause'; await new Promise(r => setTimeout(r, 600))")
+        let color = try await js(model, """
+            const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+            c.drawImage(library.parts.vg.canvas, 0, 0, 8, 8);
+            return [...c.getImageData(6, 4, 1, 1).data];
+            """) as? [Int]
+        let pixel = try XCTUnwrap(color)
+        XCTAssertGreaterThan(max(pixel[0], pixel[1]), pixel[2] + 30, "\(pixel)")
+
+        try await js(model, "library.parts.shelves()[0].name = 'Our films'; document.getElementById('new').click()")
+        try await wait("the shelves are saved") {
+            guard let data = ArchiveStore(folder: self.folder).shelves(), let text = String(data: data, encoding: .utf8) else { return false }
+            return text.contains("Our films") && (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["shelves"].map { ($0 as? [Any])?.count == 2 } == true
+        }
+        try await show(model)
+        XCTAssertEqual(try await js(model, "return library.parts.shelves().map(s => s.name)[0]") as? String, "Our films")
+        XCTAssertEqual(try await js(model, "return library.state.shelves") as? Int, 2)
+        XCTAssertEqual(try Data(contentsOf: video), before, "The library must never change a recording")
+    }
+
+    func testAddsVideosFromOutside() async throws {
+        let outside = folder.appendingPathComponent("Downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let video = try film("From outside.mp4", in: outside)
+        let model = model()
+        model.showsShelves = true
+        try await show(model)
+        model.openVideos([video])
+        try await wait("the new film plays") { try await js(model, "return library.state.playing") as? String == "From outside.mp4" }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("From outside.mp4").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: video.path))
+        XCTAssertTrue(model.showsShelves)
+        XCTAssertNil(model.notice)
+    }
+
+    func testSavesDesignedCover() async throws {
+        let video = try film("Holiday.mp4")
+        let model = model()
+        try await show(model)
+        try await js(model, """
+            library.parts.design(library.parts.tapes[0]);
+            await new Promise(r => setTimeout(r, 800));
+            document.querySelector('[data-style=plain]').click();
+            document.getElementById('sdone').click();
+            """)
+        let store = ArchiveStore(folder: folder)
+        try await wait("the cover is saved") { FileManager.default.fileExists(atPath: store.designURL(video).path) }
+        try await show(model)
+        try await wait("the cover is back") { try await js(model, "return library.parts.tapes[0].design?.style") as? String == "plain" }
+    }
+
+    func testEveryLanguageHasEveryText() async throws {
+        let model = model()
+        try await show(model)
+        let missing = try await js(model, """
+            const { texts } = await import('./strings.js');
+            const keys = Object.keys(texts.en);
+            return Object.entries(texts).flatMap(([language, own]) =>
+                [...new Set([...keys, ...Object.keys(own)])].filter(k => typeof own[k] !== typeof texts.en[k] || !own[k]).map(k => language + ' ' + k));
+            """) as? [String]
+        XCTAssertEqual(missing, [])
+        let languages = try await js(model, "return Object.keys((await import('./strings.js')).texts)") as? [String]
+        XCTAssertEqual(Set(languages ?? []), Set(AppLanguage.allCases.map(\.rawValue)).subtracting(["system"]))
+    }
+
+    func testStartsWhereItWasLeft() {
+        let first = model()
+        XCTAssertFalse(first.showsShelves)
+        first.openShelves()
+        XCTAssertTrue(AppModel(defaults: defaults).showsShelves)
+        first.status.isRecording = true
+        first.showsShelves = false
+        first.openShelves()
+        XCTAssertFalse(first.showsShelves, "While recording, the library stays closed")
+    }
+
+    func testRangesOfRequests() {
+        XCTAssertEqual(LibraryFiles.range(nil, size: 10), 0..<10)
+        XCTAssertEqual(LibraryFiles.range("bytes=0-1", size: 10), 0..<2)
+        XCTAssertEqual(LibraryFiles.range("bytes=4-", size: 10), 4..<10)
+        XCTAssertEqual(LibraryFiles.range("bytes=4-99", size: 10), 4..<10)
+        XCTAssertEqual(LibraryFiles.range("bytes=-3", size: 10), 7..<10)
+        for wrong in ["bytes=10-", "bytes=5-2", "bytes=-", "bytes=0-1,4-5", "items=0-1", "bytes=a-b"] {
+            XCTAssertNil(LibraryFiles.range(wrong, size: 10), wrong)
+        }
+    }
+
+    func testDates() {
+        XCTAssertEqual(ShelfModel.day(RecordingInfo()), "")
+        XCTAssertEqual(ShelfModel.day(RecordingInfo(year: 1994)), "1994")
+        XCTAssertTrue(ShelfModel.day(RecordingInfo(year: 1994, month: 7)).contains("1994"))
+        XCTAssertNotEqual(ShelfModel.day(RecordingInfo(year: 1994, month: 7, day: 3)), ShelfModel.day(RecordingInfo(year: 1994, month: 7)))
+    }
+}

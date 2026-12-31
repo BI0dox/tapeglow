@@ -20,6 +20,7 @@ struct VHSApp: App {
         .defaultSize(width: 1240, height: 780)
         .commands {
             SidebarCommands()
+            CommandGroup(after: .sidebar) { ShelvesCommand(model: delegate.model) }
             CommandGroup(after: .newItem) { AddVideosCommand(model: delegate.model, library: delegate.model.library) }
             CommandGroup(after: .appInfo) { UpdateCommand(updater: delegate.updater) }
             CommandMenu("Recording") { RecordingCommands(model: delegate.model) }
@@ -49,6 +50,19 @@ struct AddVideosCommand: View {
     }
 }
 
+struct ShelvesCommand: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Button(model.showsShelves ? "Editor and Recorder" : "VHS Library") {
+            if model.showsShelves { model.showsShelves = false } else { model.openShelves() }
+        }
+        .disabled(!model.showsShelves && !model.canShowShelves)
+        .keyboardShortcut("l", modifiers: .command)
+        Divider()
+    }
+}
+
 struct SetupCommand: View {
     @ObservedObject var model: AppModel
 
@@ -63,6 +77,7 @@ struct RecordingCommands: View {
 
     var body: some View {
         Button(model.status.isRecording ? "Stop Recording" : "Start Recording") {
+            model.showsShelves = false
             model.page = .capture
             model.toggleRecording()
         }
@@ -85,6 +100,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     private(set) lazy var updater = Updater { [model] in model.status.isRecording || model.library.isBusy || model.backup.isBusy }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        model.openVideos(urls.filter(\.isFileURL))
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG

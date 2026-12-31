@@ -37,6 +37,25 @@ final class ArchiveTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: aside, encoding: .utf8), "kaputt")
     }
 
+    func testKeepsShelvesAndDesigns() throws {
+        let store = ArchiveStore(folder: folder)
+        XCTAssertNil(store.shelves())
+        try store.saveShelves(Data(#"{"v":2}"#.utf8))
+        XCTAssertEqual(store.shelves(), Data(#"{"v":2}"#.utf8))
+        try store.setDesign(Data("{}".utf8), for: video)
+        XCTAssertTrue(store.hasEntry(for: video))
+        let backup = folder.appendingPathComponent("Backup/Urlaub.mp4")
+        try store.mirror(video, to: backup)
+        XCTAssertTrue(ArchiveStore(folder: backup.deletingLastPathComponent()).hasEntry(for: backup))
+        try store.setDesign(nil, for: video)
+        XCTAssertFalse(store.hasEntry(for: video))
+        // Shelves that can't be read are put aside instead of being lost.
+        let archive = folder.appendingPathComponent("VHS-Archiv")
+        try Data("broken".utf8).write(to: archive.appendingPathComponent("library.shelves"))
+        try store.saveShelves(Data("{}".utf8))
+        XCTAssertEqual(try String(contentsOf: archive.appendingPathComponent("library (unlesbar).shelves"), encoding: .utf8), "broken")
+    }
+
     func testCoverIsScaledDown() throws {
         let context = try XCTUnwrap(CGContext(
             data: nil, width: 4000, height: 3000, bitsPerComponent: 8, bytesPerRow: 0,

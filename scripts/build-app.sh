@@ -34,6 +34,8 @@ install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS
 mkdir -p "$app/Contents/Resources"
 plutil -lint App/*.lproj/*.strings
 cp -R App/*.lproj "$app/Contents/Resources/"
+# The pages of the VHS library, see ShelfView.swift
+cp -R App/Library "$app/Contents/Resources/Library"
 xcrun actool App/AppIcon.icon --compile "$app/Contents/Resources" \
     --app-icon AppIcon --output-partial-info-plist build/icon.plist --platform macosx --target-device mac \
     --minimum-deployment-target 14.0 --errors --warnings --output-format human-readable-text
