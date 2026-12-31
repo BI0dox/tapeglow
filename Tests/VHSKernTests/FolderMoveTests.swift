@@ -72,7 +72,9 @@ final class FolderMoveTests: XCTestCase {
             at: ArchiveStore.folder(in: old).appendingPathComponent("Beach.mp4.json"), to: archive.appendingPathComponent("Beach.mp4.json"))
         try FileManager.default.moveItem(at: old.appendingPathComponent("Other.mp4"), to: new.appendingPathComponent("Other.mp4"))
         let all = ["Beach.mp4", "Other.mp4", "Party.mov"]
-        XCTAssertEqual(try FolderMove.move(all, from: old, to: new).failed, [])
+        let result = try FolderMove.move(all, from: old, to: new)
+        XCTAssertEqual(result.failed, [])
+        XCTAssertEqual(Set(result.moved.values.map(\.lastPathComponent)), Set(all))
         XCTAssertEqual(names(old), ["Tapeglow"])
         XCTAssertEqual(names(new), all + ["VHS-Archiv"])
         for name in all { XCTAssertEqual(ArchiveStore(folder: new).info(for: new.appendingPathComponent(name))?.title, "Title of \(name)") }

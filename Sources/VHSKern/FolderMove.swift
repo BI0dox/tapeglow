@@ -5,7 +5,7 @@ import Foundation
 /// Every step only gives a file a new place. Nothing is copied, replaced or deleted, and running it again finishes what was interrupted.
 public enum FolderMove {
     public struct Result: Sendable {
-        /// New places of the videos.
+        /// New places of the videos, including those of an interrupted move.
         public var moved: [URL: URL] = [:]
         /// Videos that stayed where they were.
         public var failed: [URL] = []
@@ -23,7 +23,11 @@ public enum FolderMove {
         for name in names {
             let video = old.appendingPathComponent(name), target = new.appendingPathComponent(name)
             // Moved the last time, or deleted since then.
-            guard files.fileExists(atPath: video.path) else { continue }
+            guard files.fileExists(atPath: video.path) else {
+                // The backup still has to learn about the new place.
+                if files.fileExists(atPath: target.path) { result.moved[video] = target }
+                continue
+            }
             var done: [(from: URL, to: URL)] = []
             do {
                 guard !files.fileExists(atPath: target.path) else { throw CocoaError(.fileWriteFileExists) }
