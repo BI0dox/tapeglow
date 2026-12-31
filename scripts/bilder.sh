@@ -18,20 +18,11 @@ shoot() { # Zustand, Dateiname, Sprache
     for _ in $(seq 80); do [[ -s "$work/fenster" ]] && break; sleep 0.5; done
     [[ -s "$work/fenster" ]] || { echo "Kein Fenster für $state"; kill $pid; return 1; }
     screencapture -x -o "-l$(cat "$work/fenster")" "$target/$name.png"
-    if [[ "$state" == vorschau ]]; then
-        for n in 2 3 4; do sleep 2.5; screencapture -x -o "-l$(cat "$work/fenster")" "$target/$name$n.png"; done
-        for f in "$target/$name"*.png; do
-            sips --cropToHeightWidth 700 1100 --cropOffset 1 1 "$f" >/dev/null || true
-            sips -Z 900 -s format jpeg -s formatOptions 60 "$f" --out "$f.jpg" >/dev/null
-            echo "IMG-BEGIN $(basename "$f")"; base64 -i "$f.jpg" | fold -w 200; echo "IMG-END"
-        done
-    fi
     kill $pid
     wait $pid 2>/dev/null || true
 }
 
 # Every view in several window sizes; fails if the app crashes along the way.
-shoot vorschau vorschau
 VHS_DEMO_PROBE=1 shoot ohne-geraet fenstergroessen
 
 for state in ohne-geraet aufnahme raender verbessern infos teilen kapitel schneiden korrektur datum einrichtung einrichtung-fertig; do shoot "$state" "$state"; done
