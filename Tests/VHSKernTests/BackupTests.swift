@@ -1,0 +1,61 @@
+import XCTest
+@testable import VHSKern
+
+final class BackupTests: XCTestCase {
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private var tapes: URL { root.appendingPathComponent("tapes") }
+    private var disk: URL { root.appendingPathComponent("disk") }
+
+    override func setUpWithError() throws {
+        for folder in [tapes, disk] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+    }
+
+    override func tearDownWithError() throws { try FileManager.default.removeItem(at: root) }
+
+    private func video(_ name: String, _ byte: UInt8, size: Int = 20_000_000) throws -> URL {
+        let url = tapes.appendingPathComponent(name)
+        try Data(repeating: byte, count: size).write(to: url)
+        return url
+    }
+
+    private func files() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: disk.path).sorted() }
+
+    func testCopiesVideoAndDetailsOnce() async throws {
+        let tape = try video("Beach.mp4", 7)
+        let archive = ArchiveStore(folder: tapes)
+        try archive.save(RecordingInfo(title: "Beach"), for: tape)
+        let store = BackupStore(folder: disk)
+        let copy = try await store.backUp(tape)
+        XCTAssertEqual(try Data(contentsOf: copy), try Data(contentsOf: tape))
+        XCTAssertEqual(ArchiveStore(folder: disk).info(for: copy)?.title, "Beach")
+
+        try archive.save(RecordingInfo(title: "Beach 1994"), for: tape)
+        let again = try await store.backUp(tape)
+        XCTAssertEqual(again.lastPathComponent, copy.lastPathComponent)
+        XCTAssertEqual(ArchiveStore(folder: disk).info(for: copy)?.title, "Beach 1994")
+        XCTAssertEqual(try files(), ["Beach.mp4", "VHS-Archiv"])
+    }
+
+    func testKeepsAnotherVideoWithTheSameName() async throws {
+        let store = BackupStore(folder: disk)
+        try await store.backUp(try video("Beach.mp4", 7))
+        let second = try video("Beach.mp4", 8)
+        let copy = try await store.backUp(second)
+        XCTAssertEqual(copy.lastPathComponent, "Beach (2).mp4")
+        XCTAssertEqual(try Data(contentsOf: disk.appendingPathComponent("Beach.mp4")).first, 7)
+        XCTAssertEqual(try Data(contentsOf: copy).first, 8)
+    }
+
+    func testCancelLeavesNothingBehind() async throws {
+        let tape = try video("Beach.mp4", 7)
+        let store = BackupStore(folder: disk)
+        let task = Task { try await store.backUp(tape, isPaused: { true }) }
+        try await Task.sleep(for: .milliseconds(300))
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("Canceling has to end the copy")
+        } catch is CancellationError {}
+        XCTAssertEqual(try files(), [])
+    }
+}

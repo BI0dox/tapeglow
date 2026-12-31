@@ -3,6 +3,11 @@
 # Nur ein echtes Fenster zeigt Symbolleiste und Glas so, wie macOS sie zeichnet.
 set -euo pipefail
 target="$(mkdir -p "$1" && cd "$1" && pwd)"
+# With reduced transparency, as on the CI machines, a background shining through the sidebar stays hidden.
+if [[ -n "${CI:-}" ]]; then
+    defaults write com.apple.universalaccess reduceTransparency -bool false
+    killall cfprefsd universalaccessd 2>/dev/null || true
+fi
 cd "$(dirname "$0")/.."
 
 scripts/build-app.sh --demo
@@ -25,9 +30,12 @@ shoot() { # Zustand, Dateiname, Sprache
 # Every view in several window sizes; fails if the app crashes along the way.
 VHS_DEMO_PROBE=1 shoot ohne-geraet fenstergroessen
 
-for state in ohne-geraet aufnahme raender verbessern infos teilen; do shoot "$state" "$state"; done
+for state in ohne-geraet aufnahme raender verbessern infos teilen kapitel datum einrichtung einrichtung-fertig; do shoot "$state" "$state"; done
 shoot aufnahme aufnahme-deutsch de
 shoot infos infos-deutsch de
+shoot kapitel kapitel-deutsch de
+shoot datum datum-deutsch de
+shoot einrichtung einrichtung-deutsch de
 export VHS_DEMO_DUNKEL=1
 shoot aufnahme aufnahme-dunkel
 shoot infos infos-dunkel

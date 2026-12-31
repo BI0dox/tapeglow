@@ -9,12 +9,17 @@ public struct RecordingAnalysis: Sendable {
     public var tones: ToneRange
     /// Faktor, der leisen Ton auf übliche Lautstärke bringt.
     public var gain: Float
+    /// Start of the first scene and of each clearly different one after it.
+    public var chapters: [Chapter]
 
-    public init(duration: Double, segments: [ClosedRange<Double>], tones: ToneRange, gain: Float) {
+    public init(
+        duration: Double, segments: [ClosedRange<Double>], tones: ToneRange, gain: Float, chapters: [Chapter] = []
+    ) {
         self.duration = duration
         self.segments = segments
         self.tones = tones
         self.gain = gain
+        self.chapters = chapters
     }
 
     /// Die Aufnahme ohne leeren Anfang und Schluss.
@@ -41,6 +46,7 @@ public struct RecordingAnalysis: Sendable {
         let times = (0..<count).map { CMTime(seconds: Double($0) * step, preferredTimescale: 600) }
 
         var samples: [(time: Double, isBlank: Bool)] = []
+        var scenes: [SceneFinder.Sample] = []
         var tones = [Int](repeating: 0, count: 256)
         for await result in generator.images(for: times) {
             try Task.checkCancellation()
@@ -48,13 +54,49 @@ public struct RecordingAnalysis: Sendable {
             let time = actual.seconds
             let blank = SignalMonitor.isPlain(histogram: histogram) && isSilent(levels, around: time)
             samples.append((time, blank))
-            if !blank { for value in 0..<256 { tones[value] += histogram[value] } }
+            if !blank {
+                for value in 0..<256 { tones[value] += histogram[value] }
+                if let colors = colorProfile(image) { scenes.append(SceneFinder.Sample(time: time, colors: colors)) }
+            }
             progress(0.2 + 0.8 * Double(samples.count) / Double(count))
         }
         samples.sort { $0.time < $1.time }
+        scenes.sort { $0.time < $1.time }
+        let segments = segments(samples: samples, duration: duration)
         return RecordingAnalysis(
-            duration: duration, segments: segments(samples: samples, duration: duration),
-            tones: toneRange(tones), gain: gain(levels))
+            duration: duration, segments: segments, tones: toneRange(tones), gain: gain(levels),
+            chapters: try await chapters(asset, scenes: scenes, segments: segments, duration: duration))
+    }
+
+    private static func chapters(
+        _ asset: AVURLAsset, scenes: [SceneFinder.Sample], segments: [ClosedRange<Double>], duration: Double
+    ) async throws -> [Chapter] {
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.maximumSize = CGSize(width: 160, height: 160)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let starts = segments.map(\.lowerBound)
+        var times = starts
+        for cut in SceneFinder.cuts(samples: scenes, fixed: starts, duration: duration) {
+            guard let old = scenes.last(where: { $0.time <= cut.before }),
+                  let new = scenes.first(where: { $0.time >= cut.after }) else { continue }
+            // The samples are two seconds apart. Halving the gap a few times finds the first new frame.
+            var before = cut.before
+            var after = cut.after
+            while after - before > 0.1 {
+                try Task.checkCancellation()
+                let middle = (before + after) / 2
+                guard let image = try? await generator.image(at: CMTime(seconds: middle, preferredTimescale: 600)).image,
+                      let colors = colorProfile(image) else { break }
+                if SceneFinder.distance(colors, old.colors) < SceneFinder.distance(colors, new.colors) {
+                    before = middle
+                } else {
+                    after = middle
+                }
+            }
+            times.append(after)
+        }
+        return times.sorted().map { Chapter(time: $0) }
     }
 
     /// Schneidet nur zwischen zwei sicher leeren Stellen, damit am Rand kein Inhalt verloren geht.
@@ -148,6 +190,20 @@ public struct RecordingAnalysis: Sendable {
 
     private static func decibels(_ meanSquare: Double) -> Float {
         Float(max(-160, 10 * log10(max(meanSquare, 1e-16))))
+    }
+
+    private static func colorProfile(_ image: CGImage) -> [Float]? {
+        let width = 48
+        let height = 36
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn ? SceneFinder.profile(rgba: pixels) : nil
     }
 
     private static func grayHistogram(_ image: CGImage) -> [Int]? {

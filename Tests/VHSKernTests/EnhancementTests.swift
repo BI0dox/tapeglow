@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreText
 import XCTest
 @testable import VHSKern
 
@@ -130,6 +131,30 @@ final class EnhancementTests: XCTestCase {
         XCTAssertEqual(stored?.prefix(10), "1994-07-03")
     }
 
+    func testFindsChapterAtNewScene() async throws {
+        let source = folder.appendingPathComponent("scenes.mp4")
+        // A dark scene, and from second 31 on a bright one.
+        try await record(to: source, seconds: 62, luma: { x, y, time in
+            UInt8((time < 31 ? 30 : 140) + (x + y + Int(time * 5) * 7) % 70)
+        })
+        let analysis = try await RecordingAnalysis.analyze(source)
+        XCTAssertEqual(analysis.chapters.count, 2)
+        XCTAssertEqual(analysis.chapters.first?.time, 0)
+        XCTAssertEqual(analysis.chapters.last?.time ?? 0, 31, accuracy: 0.3)
+    }
+
+    func testReadsDateInPicture() async throws {
+        let source = folder.appendingPathComponent("date.mp4")
+        let text = try textMask("3. 7.1994", width: 720, height: 576)
+        try await record(to: source, seconds: 12, width: 720, height: 576, luma: { x, y, time in
+            // The date shows from second 4 on, white on a moving background.
+            time >= 4 && text[y * 720 + x] > 128 ? 235 : UInt8(40 + (x / 4 + y / 4 + Int(time * 5) * 3) % 60)
+        })
+        let found = try await DateFinder.find(in: source)
+        XCTAssertEqual(found.map { [$0.year, $0.month, $0.day] }, [[1994, 7, 3]])
+        XCTAssertGreaterThanOrEqual(found.first?.time ?? 0, 4)
+    }
+
     func testCancelLeavesNoFile() async throws {
         let source = folder.appendingPathComponent("quelle.mp4")
         try await record(to: source, seconds: 20) { _ in false }
@@ -170,9 +195,43 @@ final class EnhancementTests: XCTestCase {
         try await writer.finish()
     }
 
-    private func buffer(luma: (Int, Int) -> UInt8) throws -> CVPixelBuffer {
+    /// Five frames per second, without sound.
+    private func record(
+        to url: URL, seconds: Int, width: Int = 180, height: Int = 144, luma: (Int, Int, Double) -> UInt8
+    ) async throws {
+        let rate = 5
+        let first = try buffer(width: width, height: height) { _, _ in 0 }
+        let format = try XCTUnwrap(CMSampleBufferGetFormatDescription(video(first, frame: 0, rate: rate)))
+        let writer = try RecordingWriter(url: url, videoFormat: format, audioFormat: nil, settings: RecordingSettings())
+        for frame in 0..<(seconds * rate) {
+            let time = Double(frame) / Double(rate)
+            try writer.appendVideo(video(try buffer(width: width, height: height) { luma($0, $1, time) }, frame: frame, rate: rate))
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(writer.droppedFrames, 0)
+        try await writer.finish()
+    }
+
+    /// Text in the lower right corner, where most camcorders put the date.
+    private func textMask(_ text: String, width: Int, height: Int) throws -> [UInt8] {
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(
+                data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+                NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName("Menlo-Bold" as CFString, 36, nil),
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1),
+            ]))
+            context.textPosition = CGPoint(x: width - 300, y: 60)
+            CTLineDraw(line, context)
+        }
+        return pixels
+    }
+
+    private func buffer(width: Int = 180, height: Int = 144, luma: (Int, Int) -> UInt8) throws -> CVPixelBuffer {
         var created: CVPixelBuffer?
-        CVPixelBufferCreate(nil, 180, 144, kCVPixelFormatType_422YpCbCr8, [
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_422YpCbCr8, [
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
         ] as CFDictionary, &created)
         let buffer = try XCTUnwrap(created)
@@ -180,8 +239,8 @@ final class EnhancementTests: XCTestCase {
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self)
         let stride = CVPixelBufferGetBytesPerRow(buffer)
-        for y in 0..<144 {
-            for x in 0..<180 {
+        for y in 0..<height {
+            for x in 0..<width {
                 base[y * stride + x * 2] = 128
                 base[y * stride + x * 2 + 1] = luma(x, y)
             }

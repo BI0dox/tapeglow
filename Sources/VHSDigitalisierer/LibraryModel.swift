@@ -13,7 +13,7 @@ struct Recording: Identifiable, Hashable {
 
 @MainActor
 final class LibraryModel: ObservableObject {
-    enum Page { case info, enhance, share }
+    enum Page { case info, chapters, enhance, share }
 
     struct Comparison {
         let before: CGImage
@@ -54,10 +54,17 @@ final class LibraryModel: ObservableObject {
     var isExporting: Bool { exportProgress != nil }
     var isBusy: Bool { isExporting || isAddingToPhotos }
 
+    /// Dates seen in the picture, for each recording that has been searched.
+    @Published var foundDates: [URL: [FoundDate]] = [:]
+    @Published var dateProgress: Double?
+    /// Told about each change of details, such as title, photo or chapters.
+    var onDetailsChange: (URL) -> Void = { _ in }
+
     private let defaults: UserDefaults
     private var analysisTask: Task<Void, Never>?
     private var comparisonTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
+    private var dateTask: Task<Void, Never>?
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -90,6 +97,7 @@ final class LibraryModel: ObservableObject {
         infos[recording.url] = info
         do {
             try store(for: recording.url).save(info, for: recording.url)
+            onDetailsChange(recording.url)
         } catch {
             message = String(localized: "The details could not be saved: \(error.localizedDescription)")
         }
@@ -98,6 +106,7 @@ final class LibraryModel: ObservableObject {
     func setCover(from image: URL, for recording: Recording) {
         do {
             try store(for: recording.url).setCover(from: image, for: recording.url)
+            onDetailsChange(recording.url)
             message = nil
         } catch {
             message = String(localized: "This photo can’t be used: \(error.localizedDescription)")
@@ -124,6 +133,65 @@ final class LibraryModel: ObservableObject {
     private func loadCover() {
         // Aus Daten laden, weil NSImage sonst nach einem Austausch das alte Bild behält.
         cover = selection.flatMap { try? Data(contentsOf: store(for: $0).coverURL($0)) }.flatMap(NSImage.init(data:))
+    }
+
+    // MARK: Chapters
+
+    func chapters(of recording: Recording) -> [Chapter] {
+        // Under the same name there may be a shorter video by now.
+        let end = durations[recording.url] ?? .infinity
+        return (info(for: recording).chapters ?? []).filter { $0.time < end }
+    }
+
+    func setChapters(_ chapters: [Chapter], of recording: Recording) {
+        var info = info(for: recording)
+        info.chapters = chapters.sorted { $0.time < $1.time }
+        update(info, for: recording)
+    }
+
+    func findChaptersAgain(in recording: Recording) {
+        guard selection == recording.url else { return }
+        cancelAnalysis()
+        analysis = nil
+        message = nil
+        var info = info(for: recording)
+        info.chapters = nil
+        update(info, for: recording)
+    }
+
+    // MARK: Date in the picture
+
+    /// Searches the selected recording, unless its year is known or it has been searched before.
+    func findDate() {
+        guard let recording = selected, info(for: recording).year == nil, foundDates[recording.url] == nil,
+              dateTask == nil else { return }
+        let url = recording.url
+        dateProgress = 0
+        dateTask = Task(priority: .utility) {
+            let found = try? await DateFinder.find(in: url) { value in
+                Task { @MainActor [weak self] in
+                    if self?.selection == url, self?.dateProgress != nil { self?.dateProgress = value }
+                }
+            }
+            guard !Task.isCancelled else { return }
+            foundDates[url] = found ?? []
+            dateProgress = nil
+            dateTask = nil
+        }
+    }
+
+    func cancelDateSearch() {
+        dateTask?.cancel()
+        dateTask = nil
+        dateProgress = nil
+    }
+
+    func use(_ date: FoundDate, for recording: Recording) {
+        var info = info(for: recording)
+        info.year = date.year
+        info.month = date.month
+        info.day = date.day
+        update(info, for: recording)
     }
 
     // MARK: Teilen
@@ -173,6 +241,7 @@ final class LibraryModel: ObservableObject {
         let unchanged = Set(old).intersection(recordings).reduce(into: Set<URL>()) { $0.insert($1.url) }
         durations = durations.filter { unchanged.contains($0.key) }
         thumbnails = thumbnails.filter { unchanged.contains($0.key) }
+        foundDates = foundDates.filter { unchanged.contains($0.key) }
         let selectionIsStale = selection.map { url in old.contains { $0.url == url } && !unchanged.contains(url) } ?? false
         let store = ArchiveStore(folder: folder)
         infos = recordings.reduce(into: [:]) { $0[$1.url] = store.info(for: $1.url) }
@@ -213,6 +282,7 @@ final class LibraryModel: ObservableObject {
 
     private func selectionChanged() {
         cancelAnalysis()
+        cancelDateSearch()
         comparisonTask?.cancel()
         analysis = nil
         comparison = nil
@@ -244,6 +314,9 @@ final class LibraryModel: ObservableObject {
                 analysis = found
                 analysisProgress = nil
                 analysisTask = nil
+                if let recording = selected, info(for: recording).chapters == nil {
+                    setChapters(found.chapters, of: recording)
+                }
                 updateComparison()
             } catch {
                 guard !Task.isCancelled, selection == url else { return }
@@ -347,7 +420,7 @@ final class LibraryModel: ObservableObject {
                         }
                     }
                     created.append(target)
-                    try? store(for: recording.url).copy(from: recording.url, to: target, titleSuffix: suffix)
+                    try? store(for: recording.url).copy(from: recording.url, to: target, titleSuffix: suffix, range: part)
                     done += length
                 }
             } catch is CancellationError {

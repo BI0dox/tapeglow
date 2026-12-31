@@ -8,6 +8,7 @@ import VHSKern
 @MainActor
 enum Demo: String, CaseIterable {
     case ohneGeraet = "ohne-geraet", aufnahme, raender, verbessern, infos, teilen
+    case kapitel, datum, einrichtung, einrichtungFertig = "einrichtung-fertig"
 
     static let current = ProcessInfo.processInfo.environment["VHS_DEMO"].flatMap(Demo.init)
 
@@ -45,6 +46,28 @@ enum Demo: String, CaseIterable {
 
         switch self {
         case .ohneGeraet: break
+        case .einrichtung: model.showsSetup = true
+        case .einrichtungFertig:
+            model.videoDevices = [DeviceInfo(id: "v", name: "AV to USB2.0", isUSB: true)]
+            model.audioDevices = [DeviceInfo(id: "a", name: "AV to USB2.0 Mic", isUSB: true)]
+            model.videoID = "v"
+            model.showsSetup = true
+        case .kapitel:
+            var info = library.info(for: first)
+            info.chapters = [
+                Chapter(time: 12, title: "On the ferry"), Chapter(time: 341, title: "Building sandcastles"), Chapter(time: 1_120),
+                Chapter(time: 2_020, title: "Peter’s birthday"), Chapter(time: 3_004),
+            ]
+            library.update(info, for: first)
+            library.page = .chapters
+            model.page = .library
+        case .datum:
+            library.update(RecordingInfo(title: "Summer at the seaside"), for: first)
+            library.foundDates[first.url] = [
+                FoundDate(year: 1994, month: 7, day: 3, time: 41), FoundDate(year: 1994, month: 7, day: 9, time: 2_024),
+            ]
+            library.page = .info
+            model.page = .library
         case .aufnahme, .raender:
             model.videoDevices = [DeviceInfo(id: "v", name: "AV to USB2.0", isUSB: true)]
             model.audioDevices = [DeviceInfo(id: "a", name: "AV to USB2.0 Mic", isUSB: true)]
@@ -63,6 +86,7 @@ enum Demo: String, CaseIterable {
             } else {
                 model.crop = CropMargins(left: 16, top: 4, right: 20, bottom: 12)
                 model.lastRecording = first.url
+                model.backup.use(folder.deletingLastPathComponent().appendingPathComponent("Backup disk", isDirectory: true))
             }
         case .verbessern, .infos, .teilen:
             library.analysis = RecordingAnalysis(
@@ -89,7 +113,7 @@ enum Demo: String, CaseIterable {
         if environment["VHS_DEMO_PROBE"] != nil { await probe(model, window) }
         try? await Task.sleep(for: .seconds(1))
         if let path = environment["VHS_DEMO_FENSTER"] {
-            try? "\(window.windowNumber)".write(toFile: path, atomically: true, encoding: .utf8)
+            try? "\((window.attachedSheet ?? window).windowNumber)".write(toFile: path, atomically: true, encoding: .utf8)
         }
     }
 
@@ -104,7 +128,7 @@ enum Demo: String, CaseIterable {
                     try? await Task.sleep(for: .milliseconds(400))
                 }
                 model.page = .library
-                for page in [LibraryModel.Page.info, .enhance, .share] {
+                for page in [LibraryModel.Page.info, .chapters, .enhance, .share] {
                     model.library.page = page
                     try? await Task.sleep(for: .milliseconds(400))
                 }

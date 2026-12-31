@@ -8,9 +8,12 @@ public struct RecordingInfo: Codable, Equatable, Sendable {
     public var day: Int?
     public var people = ""
     public var notes = ""
+    /// nil until the app has looked for new scenes.
+    public var chapters: [Chapter]?
 
     public init(
-        title: String = "", year: Int? = nil, month: Int? = nil, day: Int? = nil, people: String = "", notes: String = ""
+        title: String = "", year: Int? = nil, month: Int? = nil, day: Int? = nil, people: String = "", notes: String = "",
+        chapters: [Chapter]? = nil
     ) {
         self.title = title
         self.year = year
@@ -18,6 +21,7 @@ public struct RecordingInfo: Codable, Equatable, Sendable {
         self.day = day
         self.people = people
         self.notes = notes
+        self.chapters = chapters
     }
 
     public init(from decoder: Decoder) throws {
@@ -28,6 +32,7 @@ public struct RecordingInfo: Codable, Equatable, Sendable {
         day = try values.decodeIfPresent(Int.self, forKey: .day)
         people = try values.decodeIfPresent(String.self, forKey: .people) ?? ""
         notes = try values.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        chapters = try values.decodeIfPresent([Chapter].self, forKey: .chapters)
     }
 
     /// Aufnahmedatum um 12 Uhr. Ohne Monat oder Tag gilt jeweils der erste; ohne Jahr gibt es kein Datum.
@@ -41,7 +46,7 @@ public struct RecordingInfo: Codable, Equatable, Sendable {
 
     /// Alle Suchwörter müssen irgendwo vorkommen; Groß- und Kleinschreibung und Akzente sind egal.
     public func matches(_ search: String, fileName: String) -> Bool {
-        let text = [title, year.map(String.init) ?? "", people, notes, fileName].joined(separator: " ")
+        let text = ([title, year.map(String.init) ?? "", people, notes, fileName] + (chapters ?? []).map(\.title)).joined(separator: " ")
         return search.split(whereSeparator: \.isWhitespace).allSatisfy {
             text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         }

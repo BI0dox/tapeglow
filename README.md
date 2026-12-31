@@ -18,11 +18,15 @@ It can also gently refresh the picture, sort your recordings into a small archiv
 
 ## What it does
 
+- **Helps you set up.** At the first launch it checks permission, grabber, picture and sound, and tells you what to try when something is missing.
 - **Records your tapes.** Finds the grabber, shows picture and sound levels, and can stop by itself when the tape ends.
 - **Tells you when something went wrong.** If frames or sound were lost during a recording, you find out right away.
 - **Refreshes the picture, keeps the charm.** Calms noise and brings back some contrast, color and sharpness. You compare before and after, and choose how strong it should be.
 - **Tidies up.** Cuts the empty start and end, splits a tape into separate films, and raises quiet sound.
 - **Remembers the details.** Title, date, people, notes and a photo of the sleeve. Search finds any of the text.
+- **Reads the date in the picture.** Many camcorders wrote it there. Tapeglow suggests it as the recording date.
+- **Finds chapters.** Marks where new scenes start, so you can jump to them, name them and add your own.
+- **Keeps a second copy.** If you like, every recording is also saved to another disk and compared with the original. If the disk is not connected, the copy waits for it.
 - **Shares.** Makes a smaller copy for phones and messengers, or adds the film to Apple Photos under the date it was shot.
 
 Your original recording is never changed. Every improvement is a new copy.
@@ -67,7 +71,7 @@ After that, Tapeglow opens like any other app.
 </p>
 
 1. Connect the VCR to the grabber, and the grabber to your Mac.
-2. Open Tapeglow. It selects the grabber for you. Check that the sound input is not your Mac's own microphone, and
+2. Open Tapeglow and follow the setup. It selects the grabber for you. Check that the sound input is not your Mac's own microphone, and
    choose the [TV standard](#pal-ntsc-or-something-else) of your tape.
 3. Play the tape briefly. You should see the picture and the sound level should move.
 4. Rewind, enter a title, start the recording and press *Play* on the VCR.
@@ -89,6 +93,7 @@ Keep the lid of your MacBook open while recording, or it will go to sleep.
 <summary><b>Where your files are</b></summary>
 
 Recordings are saved in the folder you choose. Titles, notes and photos are kept next to them in a folder called `VHS-Archiv`.
+Chapters are stored there too, not inside the video file.
 Do not rename the video files in Finder, or the app can no longer match them with their details.
 
 Tapeglow needs no account. It only goes online to look for updates, and asks you before it does that by itself.

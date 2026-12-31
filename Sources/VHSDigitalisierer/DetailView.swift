@@ -10,7 +10,8 @@ struct DetailView: View {
     var body: some View {
         Group {
             switch library.page {
-            case .info: InfoView(library: library, recording: recording)
+            case .info: InfoView(library: library, recording: recording, isRecording: isRecording)
+            case .chapters: ChaptersView(library: library, recording: recording, isRecording: isRecording)
             case .enhance: EnhanceView(library: library, recording: recording, isRecording: isRecording)
             case .share: ShareView(library: library, recording: recording, isRecording: isRecording)
             }
@@ -22,6 +23,7 @@ struct DetailView: View {
             ToolbarItem(placement: .principal) {
                 Picker("Section", selection: $library.page) {
                     Text("Info").tag(LibraryModel.Page.info)
+                    Text("Chapters").tag(LibraryModel.Page.chapters)
                     Text("Enhance").tag(LibraryModel.Page.enhance)
                     Text("Share").tag(LibraryModel.Page.share)
                 }
@@ -50,6 +52,7 @@ struct DetailView: View {
 struct InfoView: View {
     @ObservedObject var library: LibraryModel
     let recording: Recording
+    let isRecording: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -61,6 +64,7 @@ struct InfoView: View {
                         .lineLimit(3...6)
                 }
                 Section {
+                    dateSearch
                     TextField("Year", text: yearText, prompt: Text("e.g. 1994"))
                     Picker("Month", selection: binding(\.month)) {
                         Text("unknown").tag(Int?.none)
@@ -74,7 +78,7 @@ struct InfoView: View {
                 } header: {
                     Text("When was it filmed?")
                 } footer: {
-                    Text(library.message ?? String(localized: "Changes are saved right away."))
+                    Text(dateFooter)
                         .sectionFooter()
                 }
             }
@@ -84,6 +88,40 @@ struct InfoView: View {
         }
         // Eigene Felder je Aufnahme, damit eine halbe Eingabe nicht zur nächsten wandert.
         .id(recording.url)
+        .task(id: "\(recording.url.path)\(recording.date)\(isRecording)") {
+            if !isRecording { library.findDate() }
+        }
+    }
+
+    /// Dates to pick from, as long as no year has been entered.
+    private var foundDates: [FoundDate] {
+        library.info(for: recording).year == nil ? library.foundDates[recording.url] ?? [] : []
+    }
+
+    @ViewBuilder private var dateSearch: some View {
+        if library.info(for: recording).year == nil, let progress = library.dateProgress {
+            ProgressView(value: progress) { Text("Looking for a date in the picture") }
+        }
+        ForEach(foundDates, id: \.self) { found in
+            LabeledContent {
+                Button("Use Date") { library.use(found, for: recording) }
+            } label: {
+                Label(dayText(found), systemImage: "calendar.badge.plus")
+                Text("Seen in the picture at \(Format.time(found.time))")
+            }
+        }
+    }
+
+    private func dayText(_ found: FoundDate) -> String {
+        let date = RecordingInfo(year: found.year, month: found.month, day: found.day).date() ?? .distantPast
+        return date.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: .app))
+    }
+
+    private var dateFooter: String {
+        if let message = library.message { return message }
+        return foundDates.isEmpty
+            ? String(localized: "Changes are saved right away.")
+            : String(localized: "The clock of the camcorder may have been wrong. Check whether the date makes sense.")
     }
 
     private var cover: some View {

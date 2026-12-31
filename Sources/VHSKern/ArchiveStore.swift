@@ -62,10 +62,24 @@ public struct ArchiveStore: Sendable {
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
     }
 
+    /// Copies details and photo unchanged to the folder of a backup copy.
+    func mirror(_ video: URL, to copy: URL) throws {
+        let target = ArchiveStore(folder: copy.deletingLastPathComponent())
+        for (from, to) in [(infoURL(video), target.infoURL(copy)), (coverURL(video), target.coverURL(copy))] {
+            guard FileManager.default.fileExists(atPath: from.path) else { continue }
+            let data = try Data(contentsOf: from)
+            guard data != (try? Data(contentsOf: to)) else { continue }
+            try target.createFolder()
+            try data.write(to: to, options: .atomic)
+        }
+    }
+
     /// Überträgt Angaben und Foto auf eine neu erstellte Kopie.
-    public func copy(from video: URL, to copy: URL, titleSuffix: String) throws {
+    /// - Parameter range: Part of the original that the copy contains; its chapters move along.
+    public func copy(from video: URL, to copy: URL, titleSuffix: String, range: ClosedRange<Double>? = nil) throws {
         if var info = info(for: video) {
             if !info.title.isEmpty { info.title += " – \(titleSuffix)" }
+            if let range { info.chapters = info.chapters.map { Chapter.moved($0, into: range) } }
             try save(info, for: copy)
         }
         let cover = coverURL(video)
