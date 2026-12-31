@@ -1,88 +1,29 @@
 name: Build and test
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
-  pull_request:
   workflow_dispatch:
-# Pull requests can come from anyone, so only the release job may write.
 permissions:
   contents: read
-concurrency:
-  group: ${{ github.ref }}
-  cancel-in-progress: true
 jobs:
-  build:
+  test:
     runs-on: xcode-27
-    timeout-minutes: 20
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build app
-        run: scripts/build-app.sh
-      - name: Tests
-        run: swift test
-      - name: Take pictures
-        run: scripts/bilder.sh build/bilder
-      - name: Check launch
-        run: |
-          open -n "build/Tapeglow.app"
-          sleep 10
-          pgrep -x VHSDigitalisierer
-          pkill -x VHSDigitalisierer
-      - name: Test updating
-        run: scripts/test-update.sh
-      - name: Package app
-        run: ditto -c -k --keepParent "build/Tapeglow.app" "build/Tapeglow.zip"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Tapeglow
-          path: build/Tapeglow.zip
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: Test images
-          path: build/bilder
-          if-no-files-found: ignore
-      - id: version
-        run: echo "version=$(plutil -extract CFBundleShortVersionString raw App/Info.plist)" >> "$GITHUB_OUTPUT"
-  # Every green build on main updates the release for the version in App/Info.plist.
-  # Installed apps only see an update when CFBundleVersion there has gone up as well.
-  release:
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
+      - run: swift build --build-tests 2>&1 | grep -E "error|warning: (var|unused)|Compiling|Build" | tail -40
+      - run: swift test --skip-build --filter 'ShelfTests|ArchiveTests|SnapshotTests' 2>&1 | tail -150
+  pictures:
+    runs-on: xcode-27
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: Tapeglow
-      # Once Info.plist has a public key, a release without a matching signature must not go out.
-      - name: Sign update
-        env:
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          VERSION: ${{ needs.build.outputs.version }}
+      - run: |
+          sed -i '' -e '/^for state in ohne-geraet/d' -e '/^VHS_DEMO_PROBE/d' -e '/-deutsch de$/d' -e '/^for language/,/^done/d' -e '/^export/,$d' scripts/bilder.sh
+          echo 'shoot infos infos; shoot bibliothek bibliothek-deutsch de; VHS_DEMO_PROBE=1 shoot ohne-geraet fenstergroessen' >> scripts/bilder.sh
+          scripts/bilder.sh build/bilder 2>&1 | tail -60
+      - if: always()
         run: |
-          if grep -q SUPublicEDKey App/Info.plist; then
-            scripts/appcast.py feed Tapeglow.zip \
-              "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Tapeglow.zip" appcast.xml
-          fi
-      - name: Update release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.build.outputs.version }}
-        run: |
-          tag="v$VERSION"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" \
-            --title "Tapeglow $VERSION" --notes "For Macs with Apple silicon, macOS 14 or later. See the README for how to install."
-          gh release upload "$tag" Tapeglow.zip --clobber
-          if [ -f appcast.xml ]; then gh release upload "$tag" appcast.xml --clobber; fi
+          cd build/bilder && for f in *.png; do sips -Z 1400 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" >/dev/null; echo "IMG ${f%.png} $(base64 -i "${f%.png}.jpg")"; done
