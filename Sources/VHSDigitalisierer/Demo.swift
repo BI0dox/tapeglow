@@ -2,6 +2,7 @@
 import AppKit
 import AVFoundation
 import VHSKern
+import WebKit
 
 /// Sample states for tests and pictures. The finished app does not contain them.
 /// With the environment variable `VHS_DEMO=aufnahme` the app starts in that state, see scripts/bilder.sh.
@@ -143,6 +144,14 @@ enum Demo: String, CaseIterable {
             if model.showsShelves { await check(model.shelf, window) } // TEMPORARY
         }
     }
+
+    /// The graphics of test machines lose the content of accelerated canvases.
+    static let readableCanvases = WKUserScript(source: """
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (kind, options) {
+            return getContext.call(this, kind, kind === '2d' ? { ...options, willReadFrequently: true } : options);
+        };
+        """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
 
     // TEMPORARY
     private func check(_ shelf: ShelfModel, _ window: NSWindow) async {
