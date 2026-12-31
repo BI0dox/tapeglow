@@ -18,7 +18,7 @@ struct CutView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
-        .background(.black, ignoresSafeAreaEdges: [.horizontal, .bottom])
+        .background(.black, ignoresSafeAreaEdges: .bottom)
         .environment(\.colorScheme, .dark)
         .inspector(isPresented: .constant(true)) {
             VStack(spacing: 0) {
