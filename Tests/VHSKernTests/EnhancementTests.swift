@@ -146,6 +146,7 @@ final class EnhancementTests: XCTestCase {
             try writer.appendVideo(video(pictures[frame / 50], frame: frame, rate: 5))
             try writer.appendAudio(audio(frame: frame, rate: 5, amplitude: 1200))
             try await Task.sleep(for: .milliseconds(10))
+            try await writer.waitUntilReady()
         }
         try await writer.finish()
 
@@ -269,6 +270,7 @@ final class EnhancementTests: XCTestCase {
             try writer.appendVideo(video(empty ? blank : pictures[frame % 4], frame: frame, rate: rate))
             try writer.appendAudio(audio(frame: frame, rate: rate, amplitude: empty ? 0 : 1200))
             try await Task.sleep(for: .milliseconds(10))
+            try await writer.waitUntilReady()
         }
         XCTAssertEqual(writer.droppedFrames, 0)
         try await writer.finish()
@@ -286,6 +288,7 @@ final class EnhancementTests: XCTestCase {
             let time = Double(frame) / Double(rate)
             try writer.appendVideo(video(try buffer(width: width, height: height) { luma($0, $1, time) }, frame: frame, rate: rate))
             try await Task.sleep(for: .milliseconds(10))
+            try await writer.waitUntilReady()
         }
         XCTAssertEqual(writer.droppedFrames, 0)
         try await writer.finish()
