@@ -1,0 +1,6 @@
+/* Spanish texts for the permission prompts of macOS. The English ones are in App/Info.plist. */
+"NSCameraUsageDescription" = "macOS trata la capturadora de vídeo como una cámara. Sin permiso no llega ninguna imagen del reproductor VHS.";
+"NSMicrophoneUsageDescription" = "macOS trata el sonido de la capturadora de vídeo como un micrófono. Sin permiso, las cintas se graban sin sonido.";
+"NSPhotoLibraryAddUsageDescription" = "Así la app puede añadir los vídeos terminados a Fotos de Apple. No puede ver las fotos que ya tienes.";
+"NSRemovableVolumesUsageDescription" = "Así la app puede guardar copias de seguridad de tus grabaciones en un disco externo.";
+"NSNetworkVolumesUsageDescription" = "Así la app puede guardar copias de seguridad de tus grabaciones en una unidad de red.";

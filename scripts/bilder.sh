@@ -38,6 +38,12 @@ shoot schneiden schneiden-deutsch de
 shoot korrektur korrektur-deutsch de
 shoot datum datum-deutsch de
 shoot einrichtung einrichtung-deutsch de
+# French and Spanish texts are often longer, so the fullest views are shown.
+for language in fr es; do
+    for state in aufnahme raender verbessern schneiden einrichtung; do
+        shoot "$state" "$state-$language" "$language"
+    done
+done
 export VHS_DEMO_DUNKEL=1
 shoot aufnahme aufnahme-dunkel
 shoot infos infos-dunkel
