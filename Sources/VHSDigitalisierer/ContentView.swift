@@ -249,13 +249,24 @@ struct LevelMeter: View {
 struct SettingsPanel: View {
     @ObservedObject var model: AppModel
     @State private var showsAdvanced = false
+    private static let lastRow = "lastRow"
 
     var body: some View {
+        ScrollViewReader { proxy in
+            form.onChange(of: showsAdvanced) {
+                guard showsAdvanced else { return }
+                // The new rows exist only after this update.
+                Task { withAnimation { proxy.scrollTo(Self.lastRow, anchor: .bottom) } }
+            }
+        }
+    }
+
+    private var form: some View {
         Form {
             Section("Tape") {
                 TextField("Title", text: $model.title, prompt: Text("e.g. Summer 1994"))
                 LabeledContent("Save to") {
-                    Button(model.folder.lastPathComponent, action: model.chooseFolder)
+                    Button(model.folder.displayName, action: model.chooseFolder)
                         .disabled(model.status.isRecording)
                 }
                 if let hours = model.remainingHours {
@@ -333,7 +344,23 @@ struct SettingsPanel: View {
                 Toggle("After 5 minutes without picture and sound", isOn: $model.stopWhenIdle)
             }
             Section {
-                DisclosureGroup("Advanced", isExpanded: $showsAdvanced) {
+                // Not a DisclosureGroup: only its small arrow reacts to clicks, and at the end of the form
+                // its content opens below the visible area.
+                Button { showsAdvanced.toggle() } label: {
+                    HStack {
+                        Text("Advanced")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(showsAdvanced ? 90 : 0))
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showsAdvanced ? Text("Expanded") : Text("Collapsed"))
+                if showsAdvanced {
                     Picker("Aspect ratio", selection: $model.aspect) {
                         ForEach(PictureAspect.allCases) { Text($0.label).tag($0) }
                     }
@@ -345,6 +372,7 @@ struct SettingsPanel: View {
                         ForEach(model.formats, id: \.index) { Text(Format.describe($0)).tag(Int?.some($0.index)) }
                     }
                     Toggle("Fix sound from 96 kHz mono sticks", isOn: $model.stereoRepair)
+                        .id(Self.lastRow)
                 }
             }
             .disabled(model.status.isRecording)
@@ -369,6 +397,11 @@ extension Text {
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+extension URL {
+    /// Name as the Finder shows it: “Movies” is called “Filme” on a German Mac. The path stays the same.
+    var displayName: String { FileManager.default.displayName(atPath: path) }
 }
 
 enum Format {

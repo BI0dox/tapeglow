@@ -172,7 +172,7 @@ struct SetupView: View {
         } else {
             heading("Not everything is ready yet", "You can look around in the meantime. To continue later, choose “Set Up Tapeglow” in the Help menu.")
         }
-        LabeledContent("Save to") { Button(model.folder.lastPathComponent, action: model.chooseFolder) }.fixedSize()
+        LabeledContent("Save to") { Button(model.folder.displayName, action: model.chooseFolder) }.fixedSize()
     }
 
     private var videoPicker: some View {
