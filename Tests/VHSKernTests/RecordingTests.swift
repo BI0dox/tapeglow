@@ -2,7 +2,7 @@ import AVFoundation
 import XCTest
 @testable import VHSKern
 
-/// Schickt künstliche PAL-Bilder und Töne durch die echte Aufnahme und liest die Datei wieder ein.
+/// Sends artificial PAL pictures and sounds through the real recording and reads the file back in.
 final class RecordingTests: XCTestCase {
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
@@ -114,13 +114,13 @@ final class RecordingTests: XCTestCase {
         Deinterlacer.copy(from: source, into: target, crop: crop)
         XCTAssertEqual(lumaValues(target), [60, 180])
         Deinterlacer.extractField(from: source, into: target, keepOddLines: false, crop: crop)
-        // Nur die letzte Zeile mittelt mit einer Randzeile.
+        // Only the last line is averaged with a border line.
         XCTAssertEqual(lumaValues(target, lines: 0..<539), [60])
     }
 
     func testDetectsBlackBorders() throws {
         var detector = BorderDetector()
-        // Analoges Schwarz rauscht; dunkle Bildhälfte im ersten Bild darf nicht als Rand gelten.
+        // Analog black is noisy; a dark half in the first picture must not count as a border.
         for frame in 0..<3 {
             detector.add(try pixelBuffer { x, y in
                 let inside = (12..<704).contains(x) && (4..<576).contains(y)
@@ -140,7 +140,7 @@ final class RecordingTests: XCTestCase {
         XCTAssertEqual(fitted, CropMargins(left: 6, top: 0, right: 180, bottom: 10))
     }
 
-    /// Kopiert die Datei mitten in der Aufnahme, so wie sie nach einem Absturz auf der Platte läge.
+    /// Copies the file in the middle of the recording, the way it would be on the disk after a crash.
     func testFileIsPlayableAfterCrash() async throws {
         let url = folder.appendingPathComponent("lauf.mp4")
         let copy = folder.appendingPathComponent("absturz.mp4")
@@ -161,7 +161,7 @@ final class RecordingTests: XCTestCase {
         let writer = try RecordingWriter(url: url, videoFormat: format, audioFormat: nil, settings: RecordingSettings())
         do {
             try await writer.finish()
-            XCTFail("Ohne Bild muss ein Fehler kommen")
+            XCTFail("Without a picture there has to be an error")
         } catch RecordingError.noPicture {}
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
@@ -177,16 +177,16 @@ final class RecordingTests: XCTestCase {
 
     func testPlainPictureDetection() throws {
         XCTAssertTrue(SignalMonitor.isPlain(try pixelBuffer { _, _ in 40 }))
-        // Einblendung des Rekorders oben links.
+        // Text inserted by the VCR at the top left.
         XCTAssertTrue(SignalMonitor.isPlain(try pixelBuffer { x, y in x < 200 && (60..<100).contains(y) ? 235 : 40 }))
-        // Blaues Bild zwischen schwarzen Balken.
+        // A blue picture between black bars.
         let bars = try pixelBuffer { x, _ in (100..<620).contains(x) ? 60 : 16 }
         XCTAssertFalse(SignalMonitor.isPlain(bars))
         XCTAssertTrue(SignalMonitor.isPlain(bars, crop: CropMargins(left: 100, right: 100)))
         XCTAssertFalse(SignalMonitor.isPlain(try pixelBuffer { x, _ in UInt8(x % 200) }))
     }
 
-    // MARK: Hilfen
+    // MARK: Helpers
 
     private func record(
         to url: URL, seconds: Int, settings: RecordingSettings, beforeFinish: () throws -> Void = {}
@@ -197,7 +197,7 @@ final class RecordingTests: XCTestCase {
         for frame in 0..<(seconds * 25) {
             try writer.appendVideo(videoSample(frame))
             try writer.appendAudio(audioSample(frame))
-            // Schneller als Echtzeit, aber langsam genug für den Encoder des Test-Macs.
+            // Faster than real time, but slow enough for the encoder of the test Mac.
             try await Task.sleep(for: .milliseconds(settings.deinterlace ? 40 : 15))
             try await writer.waitUntilReady()
         }
@@ -274,7 +274,7 @@ final class RecordingTests: XCTestCase {
         return try XCTUnwrap(sample)
     }
 
-    /// Ton zu einem Bild, erzeugt über denselben Weg wie bei einem 96-kHz-Mono-Stick.
+    /// Sound for one picture, created the same way as with a 96 kHz mono stick.
     private let repair = StereoRepair()
 
     private func audioSample(_ frame: Int) throws -> CMSampleBuffer {

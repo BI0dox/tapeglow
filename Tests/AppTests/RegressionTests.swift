@@ -3,7 +3,7 @@ import AVFoundation
 import XCTest
 @testable import VHSDigitalisierer
 
-/// Fehler aus der Prüfung von Version 1.3, die nicht wiederkommen sollen.
+/// Bugs found in the review of version 1.3 that should not come back.
 @MainActor
 final class RegressionTests: XCTestCase {
     private let folder = FileManager.default.homeDirectoryForCurrentUser
@@ -24,7 +24,7 @@ final class RegressionTests: XCTestCase {
     private func wait(_ seconds: Double = 60, until done: () -> Bool) async throws {
         let end = Date().addingTimeInterval(seconds)
         while !done(), Date() < end { try await Task.sleep(for: .milliseconds(50)) }
-        XCTAssertTrue(done(), "Zeitüberschreitung")
+        XCTAssertTrue(done(), "Timed out")
     }
 
     private func length(_ url: URL?) async throws -> Double {
@@ -198,7 +198,7 @@ final class RegressionTests: XCTestCase {
         let running = library.isExporting
         try await wait { !library.isExporting }
         try await Task.sleep(for: .milliseconds(300))
-        XCTAssertTrue(running, "Die Kopie muss beim Wechsel noch laufen")
+        XCTAssertTrue(running, "The copy still has to be running when the selection changes")
         XCTAssertEqual(library.selected?.name, "B")
         XCTAssertNil(library.phoneVersion)
         library.selection = library.recordings.first { $0.name == "A" }?.url
@@ -206,7 +206,7 @@ final class RegressionTests: XCTestCase {
     }
 
     func testSoundAfterGap() async throws {
-        // Ein Piepton bei 8,0 s; davor fehlen Tonstücke.
+        // A beep at 8.0 s; pieces of sound are missing before it.
         let cases: [(lost: Double, skips: (Int) -> Bool)] = [
             (0, { _ in false }),
             (2, { (75..<125).contains($0) }),
@@ -217,7 +217,7 @@ final class RegressionTests: XCTestCase {
             let lost = try await record(url, seconds: 10, skipsAudio: item.skips) { (200..<210).contains($0) ? 9000 : 0 }
             XCTAssertEqual(lost, item.lost, accuracy: 0.01)
             let start = try await beep(url)
-            XCTAssertEqual(start, 8, accuracy: 0.03, "Fall \(index)")
+            XCTAssertEqual(start, 8, accuracy: 0.03, "Case \(index)")
         }
     }
 
@@ -245,7 +245,7 @@ final class RegressionTests: XCTestCase {
         return -1
     }
 
-    /// Liefert die Sekunden Ton, die der Schreiber als verloren meldet.
+    /// Returns the seconds of sound that the writer reports as lost.
     @discardableResult
     private func record(
         _ url: URL, seconds: Int, skipsAudio: (Int) -> Bool = { _ in false }, amplitude: (Int) -> Double = { _ in 3000 }

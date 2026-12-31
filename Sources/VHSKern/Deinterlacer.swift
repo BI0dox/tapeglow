@@ -1,12 +1,12 @@
 import CoreMedia
 import CoreVideo
 
-/// Zerlegt ein Bild aus zwei Halbbildern in zwei Vollbilder. Aus 25 werden so 50 Bilder
-/// pro Sekunde, und die Bewegung bleibt so flüssig wie am Fernseher.
+/// Splits a picture made of two fields into two full pictures. This turns 25 into 50 pictures
+/// per second, and motion stays as smooth as on a TV.
 public enum Deinterlacer {
     /// - Parameters:
-    ///   - keepOddLines: true übernimmt die Zeilen 1, 3, 5 …, false die Zeilen 0, 2, 4 …
-    ///   - crop: Ränder der Quelle, die nicht ins Ziel kommen. Muss zur Quelle passen, siehe `CropMargins.fitted`.
+    ///   - keepOddLines: true keeps the lines 1, 3, 5 …, false the lines 0, 2, 4 …
+    ///   - crop: Borders of the source that are left out of the target. Has to fit the source, see `CropMargins.fitted`.
     public static func extractField(
         from source: CVPixelBuffer, into target: CVPixelBuffer, keepOddLines: Bool, crop: CropMargins = .none
     ) {
@@ -16,7 +16,7 @@ public enum Deinterlacer {
                 memcpy(out, line(y), rowBytes)
                 return
             }
-            // Fehlende Zeile aus den Nachbarn desselben Halbbilds mitteln.
+            // Fill in the missing line with the average of its neighbors in the same field.
             let above = y > 0 ? y - 1 : y + 1
             let below = y + 1 < height ? y + 1 : y - 1
             guard above < height, below >= 0 else { return }
@@ -100,14 +100,14 @@ public enum Deinterlacer {
         }
     }
 
-    /// Kopiert das Bild ohne die Ränder.
+    /// Copies the picture without the borders.
     public static func copy(from source: CVPixelBuffer, into target: CVPixelBuffer, crop: CropMargins) {
         convert(source, into: target, crop: crop) { y, _, line, out, rowBytes in
             memcpy(out, line(y), rowBytes)
         }
     }
 
-    /// Ruft `body` für jede Zielzeile mit der passenden Zeilennummer der Quelle auf.
+    /// Calls `body` for each target line with the matching line number of the source.
     private static func convert(
         _ source: CVPixelBuffer, into target: CVPixelBuffer, crop: CropMargins,
         body: (
@@ -138,7 +138,7 @@ public enum Deinterlacer {
             body(y + crop.top, sourceHeight, line, out, width * 2)
         }
         CVBufferPropagateAttachments(source, target)
-        // Diese Angabe bezieht sich auf die Größe der Quelle.
+        // This value refers to the size of the source.
         if crop != .none { CVBufferRemoveAttachment(target, kCVImageBufferCleanApertureKey) }
     }
 }

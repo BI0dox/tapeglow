@@ -6,14 +6,14 @@ public struct ExportOptions: Sendable {
     public var tones: ToneRange
     public var adjustments: PictureAdjustments
     public var gain: Float
-    /// Kleine Datei mit quadratischen Pixeln, die Handys und Messenger sicher abspielen.
+    /// Small file with square pixels that phones and messengers play reliably.
     public var isCompact: Bool
     /// How much a copy in HD for big televisions is sharpened. `off` keeps the size.
     public var enlargement: EnhancementStrength
     public var title: String?
     public var date: Date?
 
-    /// Datenrate der kleinen Datei bei PAL-Größe.
+    /// Data rate of the small file at PAL size.
     static let compactVideoBitRate = 1_500_000
     static let compactAudioBitRate = 128_000
 
@@ -46,14 +46,14 @@ public struct ExportOptions: Sendable {
     }
 }
 
-/// Erstellt verbesserte Kopien. Die Originaldatei wird nur gelesen.
+/// Creates enhanced copies. The original file is only read.
 public enum RecordingExporter {
     private static let pixelFormat: [String: Any] = [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_422YpCbCr8,
         kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
     ]
 
-    /// Schreibt den Abschnitt `range` (Sekunden) in eine neue Datei. Bei Fehler oder Abbruch bleibt keine halbe Datei zurück.
+    /// Writes the section `range` (seconds) to a new file. After an error or a cancellation, no partial file is left behind.
     public static func export(
         _ source: URL, range: ClosedRange<Double>, options: ExportOptions, to target: URL,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
@@ -116,7 +116,7 @@ public enum RecordingExporter {
     /// Whether a picture shown at this size becomes larger in a copy for big televisions.
     public static func canEnlarge(width: Int, height: Int) -> Bool { PictureEnlarger.size(width: width, height: height) != nil }
 
-    /// Bild an der Stelle `time` vor und nach der Verbesserung.
+    /// Picture at `time` before and after enhancing.
     public static func comparison(
         _ source: URL, at time: Double, strength: EnhancementStrength, tones: ToneRange,
         adjustments: PictureAdjustments = .neutral, enlargement: EnhancementStrength = .off
@@ -125,7 +125,7 @@ public enum RecordingExporter {
         guard let video = try await asset.loadTracks(withMediaType: .video).first,
               let format = try await video.load(.formatDescriptions).first else { return nil }
         let reader = try AVAssetReader(asset: asset)
-        // Die Rauschminderung braucht ein paar Bilder Vorlauf.
+        // The noise reduction needs a few pictures of lead-in.
         reader.timeRange = CMTimeRange(
             start: CMTime(seconds: max(0, time - 0.5), preferredTimescale: 600),
             end: CMTime(seconds: max(0.1, time + 0.05), preferredTimescale: 600))
@@ -197,7 +197,7 @@ public enum RecordingExporter {
         return (horizontal, vertical)
     }
 
-    /// Ein laufender Export. `run` arbeitet auf einem einzigen Thread; nur `cancel` kommt von außen.
+    /// A running export. `run` works on a single thread; only `cancel` comes from outside.
     private final class Job: @unchecked Sendable {
         private let reader: AVAssetReader
         private let writer: AVAssetWriter

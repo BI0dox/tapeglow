@@ -9,7 +9,7 @@ final class SnapshotTests: XCTestCase {
         AppModel(defaults: UserDefaults(suiteName: "test-\(UUID().uuidString)")!)
     }
 
-    /// Baut jede Ansicht einmal auf. Die Bilder für die Projektseite macht scripts/bilder.sh.
+    /// Builds every view once. The pictures for the project page are made by scripts/bilder.sh.
     func testRendersEveryScene() throws {
         for scene in Demo.allCases {
             let model = model()
@@ -31,7 +31,7 @@ final class SnapshotTests: XCTestCase {
         model.videoDevices = [DeviceInfo(id: "v", name: "AV to USB2.0", isUSB: true)]
         model.audioDevices = [DeviceInfo(id: "a", name: "AV to USB2.0 Mic", isUSB: true)]
         model.videoID = "v"
-        XCTAssertEqual(model.audioID, "a", "Das Tongerät des Grabbers soll automatisch gewählt werden")
+        XCTAssertEqual(model.audioID, "a", "The sound device of the grabber should be chosen automatically")
     }
 
     func testSearchAndParts() throws {

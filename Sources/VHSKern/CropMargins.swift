@@ -1,6 +1,6 @@
 import CoreVideo
 
-/// Ränder in Bildpunkten, die bei der Aufnahme wegfallen.
+/// Borders in pixels that are cut off during recording.
 public struct CropMargins: Equatable, Sendable {
     public var left: Int
     public var top: Int
@@ -16,8 +16,8 @@ public struct CropMargins: Equatable, Sendable {
         self.bottom = bottom
     }
 
-    /// Je Seite höchstens ein Viertel und immer gerade Werte: Farbwerte gelten für Paare von
-    /// Bildpunkten, und ungerade Zeilenzahlen würden die Halbbilder vertauschen.
+    /// At most a quarter on each side, and always even values: colors apply to pairs of
+    /// pixels, and odd numbers of lines would swap the fields.
     public func fitted(width: Int, height: Int) -> CropMargins {
         func fit(_ value: Int, _ size: Int) -> Int { min(max(0, value), size / 4) / 2 * 2 }
         return CropMargins(
@@ -25,21 +25,21 @@ public struct CropMargins: Equatable, Sendable {
     }
 }
 
-/// Sucht schwarze Ränder über mehrere Bilder hinweg, damit dunkle Stellen im Motiv nicht als Rand gelten.
+/// Looks for black borders across several pictures, so that dark parts of a scene do not count as a border.
 public struct BorderDetector {
     private static let blackLimit: UInt8 = 40
     private static let step = 2
 
     private var width = 0
     private var height = 0
-    /// Höchster Anteil heller Punkte, den eine Zeile oder Spalte in einem der Bilder hatte.
+    /// Highest share of bright pixels that a line or column had in any of the pictures.
     private var rows: [Double] = []
     private var columns: [Double] = []
     public private(set) var frameCount = 0
 
     public init() {}
 
-    /// Wertet ein Bild im Format 2vuy aus.
+    /// Evaluates a picture in the format 2vuy.
     public mutating func add(_ buffer: CVPixelBuffer) {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
@@ -67,12 +67,12 @@ public struct BorderDetector {
         frameCount += 1
     }
 
-    /// Gefundene Ränder; nil, wenn das Bild zu dunkel für eine Aussage ist.
+    /// Borders that were found; nil if the picture is too dark to tell.
     public var margins: CropMargins? {
         guard frameCount > 0 else { return nil }
         func edge(_ values: some Sequence<Double>) -> Int {
             let black = values.prefix { $0 < 0.02 }.count
-            // Der Übergang zum Bild ist unscharf, deshalb zwei Punkte mehr wegnehmen.
+            // The transition to the picture is blurred, so take away two more pixels.
             return black == 0 ? 0 : (black + 1) * Self.step
         }
         let found = CropMargins(

@@ -63,7 +63,7 @@ final class AppModel: ObservableObject {
     @Published var monitorVolume: Double {
         didSet { store(monitorVolume, "monitorVolume"); engine.setMonitorVolume(Float(monitorVolume)) }
     }
-    /// 0 schaltet die Funktion ab.
+    /// 0 turns this off.
     @Published var stopAfterMinutes: Int { didSet { store(stopAfterMinutes, "stopAfterMinutes") } }
     @Published var stopWhenIdle: Bool { didSet { store(stopWhenIdle, "stopWhenIdle") } }
 
@@ -159,7 +159,7 @@ final class AppModel: ObservableObject {
         if access == .unknown { Task { await requestAccess() } }
     }
 
-    // MARK: Geräte
+    // MARK: Devices
 
     var selectedVideo: DeviceInfo? { videoDevices.first { $0.id == videoID } }
 
@@ -200,10 +200,10 @@ final class AppModel: ObservableObject {
         engine.configure(videoID: videoID, audioID: audioID, formatIndex: formatIndex, standard: standard)
     }
 
-    /// Verbindet nach einem Abbruch neu, höchstens dreimal ohne Bild dazwischen.
+    /// Reconnects after a dropout, at most three times without a picture in between.
     private func reconnect() {
         needsReconfigure = true
-        // Nach einer Aufnahme übernimmt das `recordingEnded`.
+        // After a recording, `recordingEnded` takes care of this.
         guard !status.isRecording, reconnectAttempts < 3 else { return }
         reconnectAttempts += 1
         Task {
@@ -214,9 +214,9 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: Aufnahme
+    // MARK: Recording
 
-    /// Beides zugleich könnte Bilder kosten, deshalb wartet die Aufnahme auf eine laufende Verbesserung.
+    /// Doing both at once could cost frames, so recording waits until a running copy is finished.
     var canRecord: Bool { status.hasPicture && !status.isRecording && !isStopping && !library.isBusy && !showsSetup }
 
     var settings: RecordingSettings {
@@ -231,7 +231,7 @@ final class AppModel: ObservableObject {
         engine.detectBorders()
     }
 
-    /// Wie viele Stunden Aufnahme noch auf den Datenträger passen.
+    /// How many more hours of recording fit on the disk.
     var remainingHours: Double? {
         guard let freeSpace else { return nil }
         let width = status.width > 0 ? status.width : 720
@@ -280,7 +280,7 @@ final class AppModel: ObservableObject {
         page = .library
     }
 
-    /// Beendet eine laufende Aufnahme und ruft danach `action` auf.
+    /// Ends a running recording and then calls `action`.
     func finishThen(_ action: @escaping () -> Void) {
         guard status.isRecording else { return action() }
         onIdle.append(action)
@@ -289,7 +289,7 @@ final class AppModel: ObservableObject {
 
     private func tick() {
         let fresh = engine.status
-        // Zwischen Klick und Start der Aufnahme meldet die Engine noch den alten Stand.
+        // Between the click and the start of the recording, the engine still reports the old state.
         let pendingStart = status.isRecording && activity != nil && !fresh.isRecording
         status = fresh
         if pendingStart { status.isRecording = true }
@@ -311,7 +311,7 @@ final class AppModel: ObservableObject {
         switch event {
         case .finished(let url, let losses):
             lastRecording = url
-            // Der Titel gehört zu dieser Kassette, nicht zur nächsten.
+            // The title belongs to this tape, not to the next one.
             if title == recordingTitle { title = "" }
             recordingEnded()
             library.refresh(folder: folder, recording: nil)
@@ -331,7 +331,7 @@ final class AppModel: ObservableObject {
             notice = Notice(title: String(localized: "Something went wrong"), text: String(localized: "\(text)\n\nTrying to reconnect."))
             reconnect()
         case .deviceLost(let name):
-            // Auch bei kurzem Wackelkontakt, nach dem dasselbe Gerät sofort wieder da ist.
+            // Also after a brief loose contact, when the same device is back right away.
             reconnect()
             notice = Notice(
                 title: String(localized: "Device disconnected"),
@@ -339,7 +339,7 @@ final class AppModel: ObservableObject {
         case .bordersDetected(let found):
             guard isDetectingBorders else { return }
             isDetectingBorders = false
-            // Die Ränder einer laufenden Aufnahme stehen fest.
+            // The borders of a running recording are fixed.
             guard !status.isRecording else { return }
             if let found {
                 crop = found
@@ -360,7 +360,7 @@ final class AppModel: ObservableObject {
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil
         refreshFreeSpace()
-        // Geräteänderungen während der Aufnahme nachholen.
+        // Catch up on device changes that happened during the recording.
         refreshDevices()
         if needsReconfigure { reconfigure() }
         let actions = onIdle
@@ -370,7 +370,7 @@ final class AppModel: ObservableObject {
 
     func refreshFreeSpace() {
         lastSpaceCheck = Date()
-        // Neue URL, weil URL-Objekte gelesene Werte zwischenspeichern.
+        // A new URL, because URL objects cache what they have read.
         let fresh = URL(fileURLWithPath: folder.path, isDirectory: true)
         let values = try? fresh.resourceValues(forKeys: [.volumeAvailableCapacityKey])
         freeSpace = values?.volumeAvailableCapacity.map(Int64.init)
@@ -407,7 +407,7 @@ final class AppModel: ObservableObject {
     }
 
     func chooseFolder() {
-        // Der freie Platz wird während der Aufnahme für diesen Ordner überwacht.
+        // During a recording, the free space of this folder is being watched.
         guard !status.isRecording else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false

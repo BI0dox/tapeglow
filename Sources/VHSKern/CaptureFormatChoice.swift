@@ -1,6 +1,6 @@
-/// Ein Bildformat, wie es der Grabber anbietet.
+/// A picture format as offered by the grabber.
 public struct CaptureFormat: Equatable, Sendable {
-    /// Je kleiner, desto weniger Bilddetails gehen zwischen Grabber und App verloren.
+    /// The smaller, the less picture detail is lost between grabber and app.
     public enum Fidelity: Int, Sendable { case uncompressed, unknown, compressed }
 
     public let index: Int
@@ -23,7 +23,7 @@ public struct CaptureFormat: Equatable, Sendable {
             let matches = formats.filter {
                 $0.width == width && $0.height == height && $0.frameRates.contains(where: standard.isSupported)
             }
-            // Bei Gleichstand gewinnt das erste Format des Geräts.
+            // In a tie, the first format of the device wins.
             if let match = matches.min(by: { ($0.fidelity.rawValue, $0.index) < ($1.fidelity.rawValue, $1.index) }) {
                 return match
             }

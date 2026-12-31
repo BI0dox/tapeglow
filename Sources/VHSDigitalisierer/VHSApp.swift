@@ -57,7 +57,7 @@ struct SetupCommand: View {
     }
 }
 
-/// Dieselben Befehle wie in der Bedienleiste, damit sie auch über Menü und Tastatur erreichbar sind.
+/// The same commands as in the control bar, so that they can also be reached by menu and keyboard.
 struct RecordingCommands: View {
     @ObservedObject var model: AppModel
 
@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.start()
     }
 
-    /// Fenster zu heißt App zu, außer während einer Aufnahme: Die läuft dann weiter.
+    /// Closing the window quits the app, except during a recording, which then continues.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         !model.status.isRecording
     }
@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: String(localized: "Keep Creating"))
             alert.addButton(withTitle: String(localized: "Discard and Quit"))
             guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
-            // Während der Frage kann die Kopie fertig geworden sein.
+            // The copy may have finished while the question was showing.
             guard model.library.isWriting else { return stopBackup(sender) }
             model.library.cancelThen { sender.reply(toApplicationShouldTerminate: true) }
             return .terminateLater

@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// Sprache der App. Ohne eigene Wahl gilt die Sprache von macOS, und Englisch, wenn es dafür keine Übersetzung gibt.
+/// Language of the app. Without a choice, it follows macOS, or uses English if there is no translation.
 enum AppLanguage: String, CaseIterable, Identifiable {
     case system, en, de, fr, es
 
     var id: String { rawValue }
 
-    /// Denselben Schlüssel setzt macOS, wenn man die Sprache einer App in den Systemeinstellungen wählt.
+    /// macOS sets the same key when the language of an app is chosen in System Settings.
     private static let key = "AppleLanguages"
 
     static func stored(in defaults: UserDefaults = .standard, domain: String? = Bundle.main.bundleIdentifier) -> AppLanguage {
-        // Nur der eigene Eintrag zählt; `object(forKey:)` lieferte sonst die Liste des ganzen Systems.
+        // Only the app's own entry counts; `object(forKey:)` would return the list of the whole system.
         let own = domain.flatMap(defaults.persistentDomain(forName:))?[key] as? [String]
         return own?.first.flatMap { AppLanguage(rawValue: String($0.prefix(2))) } ?? .system
     }
@@ -29,7 +29,7 @@ struct LanguageSettings: View {
             Section {
                 Picker("Language", selection: $language) {
                     Text("Same as macOS").tag(AppLanguage.system)
-                    // Jede Sprache steht in ihrer eigenen Schreibweise da, damit man sie immer findet.
+                    // Each language is written in its own language, so that it can always be found.
                     Text(verbatim: "English").tag(AppLanguage.en)
                     Text(verbatim: "Deutsch").tag(AppLanguage.de)
                     Text(verbatim: "Français").tag(AppLanguage.fr)

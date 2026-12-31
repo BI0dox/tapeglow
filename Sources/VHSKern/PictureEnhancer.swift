@@ -14,16 +14,16 @@ public enum EnhancementStrength: String, CaseIterable, Identifiable, Sendable {
     }
 
     struct Parameters {
-        /// Bis zu diesem Unterschied zum vorigen Bild gilt eine Änderung als Rauschen.
+        /// Up to this difference from the previous picture, a change counts as noise.
         var lumaNoise: Int
         var chromaNoise: Int
-        /// Anteil des neuen Bildes bei reinem Rauschen; kleiner heißt ruhiger.
+        /// Share of the new picture when there is only noise; smaller means calmer.
         var blend: Double
         var sharpness: Double
-        /// Größte Änderung durch das Schärfen, damit an Kanten keine Säume entstehen.
+        /// Largest change made by sharpening, so that edges get no halos.
         var edgeLimit: Int32
         var saturation: Double
-        /// Anteil der gemessenen Kontrastkorrektur.
+        /// Share of the measured contrast correction.
         var contrast: Double
     }
 
@@ -39,7 +39,7 @@ public enum EnhancementStrength: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Dunkelster und hellster Wert, den eine Aufnahme tatsächlich nutzt (0 bis 255).
+/// Darkest and brightest value that a recording actually uses (0 to 255).
 public struct ToneRange: Equatable, Sendable {
     public var black: Int
     public var white: Int
@@ -52,8 +52,8 @@ public struct ToneRange: Equatable, Sendable {
     }
 }
 
-/// Frischt Bilder im Format 2vuy auf: beruhigt das Rauschen, holt etwas Kontrast, Farbe und Schärfe zurück.
-/// Die Bilder einer Aufnahme müssen der Reihe nach durch dasselbe Objekt laufen.
+/// Refreshes pictures in the format 2vuy: calms the noise and brings back some contrast, color and sharpness.
+/// The pictures of a recording have to pass through the same object in order.
 public final class PictureEnhancer {
     private let parameters: EnhancementStrength.Parameters
     private let lumaTable: [UInt8]
@@ -61,7 +61,7 @@ public final class PictureEnhancer {
     private let redTable: [UInt8]
     private let lumaBlend: [Int32]
     private let chromaBlend: [Int32]
-    /// Beruhigtes voriges Bild mit vier Nachkommabits, damit kleine Unterschiede nicht verloren gehen.
+    /// Previous picture after noise reduction, with four fractional bits, so that small differences are not lost.
     private var previous: [Int16] = []
     private var rowBytes = 0
     private var height = 0
@@ -72,7 +72,7 @@ public final class PictureEnhancer {
         let parameters = strength.parameters
         self.parameters = parameters
 
-        // Nur kleine Korrekturen, damit dunkle Szenen dunkel und das Bild nach VHS aussieht.
+        // Only small corrections, so that dark scenes stay dark and the picture still looks like VHS.
         let black = Double(min(max(tones.black, 0), 16)) * parameters.contrast
         let white = 255 - Double(min(max(255 - tones.white, 0), 28)) * parameters.contrast
         lumaTable = (0..<256).map { value in
@@ -92,7 +92,7 @@ public final class PictureEnhancer {
         chromaBlend = Self.blendTable(noise: parameters.chromaNoise, minimum: parameters.blend)
     }
 
-    /// Kleine Unterschiede sind Rauschen und werden gedämpft, große sind Bewegung und bleiben erhalten.
+    /// Small differences are noise and are dampened, large ones are motion and are kept.
     private static func blendTable(noise: Int, minimum: Double) -> [Int32] {
         (0..<512).map { index in
             let difference = abs(index - 256)
@@ -125,7 +125,7 @@ public final class PictureEnhancer {
         }
         let sharpness = Int32((parameters.sharpness * 256).rounded())
         let edgeLimit = parameters.edgeLimit << 4
-        // Feinstes Rauschen nicht mitschärfen.
+        // Do not sharpen the finest noise.
         let core = Int32(parameters.lumaNoise / 2)
 
         previous.withUnsafeMutableBufferPointer { previous in

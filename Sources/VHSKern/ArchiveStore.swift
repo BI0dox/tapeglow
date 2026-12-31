@@ -2,18 +2,18 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Legt Angaben und Hüllenfotos im Ordner "VHS-Archiv" neben den Videos ab.
-/// So bleiben sie erhalten, wenn der ganze Ordner umzieht oder gesichert wird.
+/// Keeps details and sleeve photos in the folder "VHS-Archiv" next to the videos.
+/// That way they are kept when the whole folder is moved or backed up.
 public struct ArchiveStore: Sendable {
     private let folder: URL
 
-    /// - Parameter folder: Ordner mit den Videodateien.
+    /// - Parameter folder: Folder with the video files.
     public init(folder: URL) { self.folder = folder.appendingPathComponent("VHS-Archiv", isDirectory: true) }
 
     private func infoURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".json") }
     public func coverURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".jpg") }
 
-    /// Ob zu diesem Dateinamen Angaben oder ein Foto liegen, auch wenn das Video selbst fehlt.
+    /// Whether there are details or a photo for this file name, even if the video itself is missing.
     public func hasEntry(for video: URL) -> Bool {
         [infoURL(video), coverURL(video)].contains { FileManager.default.fileExists(atPath: $0.path) }
     }
@@ -27,7 +27,7 @@ public struct ArchiveStore: Sendable {
         let url = infoURL(video)
         try createFolder()
         if FileManager.default.fileExists(atPath: url.path), self.info(for: video) == nil {
-            // Eine unlesbare Datei nicht überschreiben, vielleicht lässt sie sich noch retten.
+            // Do not overwrite an unreadable file, it may still be possible to rescue it.
             let aside = FileNaming.freeURL(
                 in: folder, baseName: video.lastPathComponent + " (unlesbar)", fileExtension: "json")
             try FileManager.default.moveItem(at: url, to: aside)
@@ -37,7 +37,7 @@ public struct ArchiveStore: Sendable {
         try encoder.encode(info).write(to: url, options: .atomic)
     }
 
-    /// Speichert eine verkleinerte Kopie des Fotos als JPEG.
+    /// Saves a smaller copy of the photo as JPEG.
     public func setCover(from image: URL, for video: URL) throws {
         let options = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
@@ -74,7 +74,7 @@ public struct ArchiveStore: Sendable {
         }
     }
 
-    /// Überträgt Angaben und Foto auf eine neu erstellte Kopie.
+    /// Copies details and photo to a newly created copy.
     /// - Parameter parts: What the copy contains of the original; the chapters move along.
     public func copy(from video: URL, to copy: URL, titleSuffix: String, parts: [ClosedRange<Double>]? = nil) throws {
         if var info = info(for: video) {

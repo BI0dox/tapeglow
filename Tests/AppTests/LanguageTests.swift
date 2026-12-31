@@ -14,7 +14,7 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(AppLanguage.stored(in: defaults, domain: domain), .system)
     }
 
-    /// So trägt macOS die Wahl aus den Systemeinstellungen ein.
+    /// This is how macOS stores the choice made in System Settings.
     func testReadsLanguageChosenInSystemSettings() {
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
