@@ -144,6 +144,17 @@ enum Demo: String, CaseIterable {
     private func showShelves(_ shelf: ShelfModel) async {
         for _ in 0..<60 where !shelf.isShown { try? await Task.sleep(for: .milliseconds(500)) }
         try? await Task.sleep(for: .seconds(4))
+        // TEMPORARY
+        if let page = shelf.page {
+            for _ in 0..<3 {
+                let state = try? await page.callAsyncJavaScript("return JSON.stringify(library.state) + performance.now()", arguments: [:], in: nil, contentWorld: .page)
+                print("STATE", state as Any); fflush(stdout)
+                try? await Task.sleep(for: .seconds(2))
+            }
+            if let image = try? await page.takeSnapshot(configuration: nil), let data = image.tiffRepresentation {
+                try? NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/tmp/snap-\(rawValue).png"))
+            }
+        }
         let script: String
         switch self {
         case .bibliothekFilm: script = "library.parts.settings.auto = false; document.querySelectorAll('#list button')[6].click()"

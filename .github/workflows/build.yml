@@ -23,10 +23,10 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          sed -i '' -e '/^for state in ohne-geraet/d' -e '/^VHS_DEMO_PROBE/d' -e '/-deutsch de$/d' -e '/^for language/,/^done/d' -e '/^export/,$d' scripts/bilder.sh
-          echo 'shoot infos infos; shoot bibliothek bibliothek-deutsch de; VHS_DEMO_PROBE=1 shoot ohne-geraet fenstergroessen' >> scripts/bilder.sh
-          (sleep 75; screencapture -x build/bilder/ganz.png) &
-          scripts/bilder.sh build/bilder 2>&1 | tail -60
+          mkdir -p build/bilder; swift scripts/webshow.swift
+          sed -i '' -e '/^for state in ohne-geraet/d' -e '/^VHS_DEMO_PROBE/d' -e '/-deutsch de$/d' -e '/^for language/,/^done/d' -e '/^shoot bibl/d' -e '/^for state in bibl/d' -e '/^export/,$d' scripts/bilder.sh
+          echo 'shoot bibliothek bibliothek; shoot bibliothek-film bibliothek-film' >> scripts/bilder.sh
+          scripts/bilder.sh build/bilder 2>&1 | tail -30; cp /tmp/snap* build/bilder/
       - if: always()
         run: |
-          cd build/bilder && for f in *.png; do sips -Z 1400 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" >/dev/null; echo "IMG ${f%.png} $(base64 -i "${f%.png}.jpg")"; done
+          cd build/bilder && for f in *.png; do sips -Z 1200 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" >/dev/null; echo "IMG ${f%.png} $(base64 -i "${f%.png}.jpg")"; done
