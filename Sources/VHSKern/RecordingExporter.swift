@@ -16,6 +16,12 @@ public struct ExportOptions: Sendable {
     /// Data rate of the small file at PAL size.
     static let compactVideoBitRate = 1_500_000
     static let compactAudioBitRate = 128_000
+    /// A memory film is short, so it may look better than a whole tape.
+    static let memoryVideoBitRate = 3_000_000
+
+    public static func memorySize(ofSeconds seconds: Double) -> Int64 {
+        Int64(seconds * Double(memoryVideoBitRate + compactAudioBitRate) / 8)
+    }
 
     public static func compactSize(ofSeconds seconds: Double) -> Int64 {
         Int64(seconds * Double(compactVideoBitRate + compactAudioBitRate) / 8)
@@ -91,9 +97,43 @@ public enum RecordingExporter {
         guard let video = try await asset.loadTracks(withMediaType: .video).first else { throw RecordingError.noPicture }
         let audio = try await asset.loadTracks(withMediaType: .audio).first
 
-        let job = try Job(
-            asset: asset, video: video, audio: audio, format: format, bitRate: bitRate, frameRate: frameRate,
-            transform: transform, range: range, options: options, target: target, progress: progress)
+        let output = AVAssetReaderTrackOutput(track: video, outputSettings: pixelFormat)
+        let size = CMVideoFormatDescriptionGetDimensions(format)
+        try await run(Job(
+            asset: asset, video: output, audio: audio.map { AVAssetReaderTrackOutput(track: $0, outputSettings: PCM.settings) },
+            picture: Picture(
+                width: Int(size.width), height: Int(size.height), pixel: pixelAspect(format),
+                isHEVC: CMFormatDescriptionGetMediaSubType(format) == kCMVideoCodecType_HEVC,
+                bitRate: bitRate, frameRate: frameRate, transform: transform),
+            range: range, options: options, compactBitRate: ExportOptions.compactVideoBitRate, target: target, progress: progress))
+    }
+
+    /// Writes a memory film as a file for sending. Corrections and volume of `options` apply, a larger size does not.
+    public static func export(
+        _ film: MemoryFilm, options: ExportOptions, to target: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }
+    ) async throws {
+        guard !FileManager.default.fileExists(atPath: target.path) else { throw CocoaError(.fileWriteFileExists) }
+        let video = AVAssetReaderVideoCompositionOutput(
+            videoTracks: try await film.asset.loadTracks(withMediaType: .video), videoSettings: pixelFormat)
+        video.videoComposition = film.videoComposition
+        let tracks = try await film.asset.loadTracks(withMediaType: .audio)
+        let audio = tracks.isEmpty ? nil : AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: PCM.settings)
+        audio?.audioMix = film.audioMix
+        var options = options
+        options.isCompact = true
+        options.enlargement = .off
+        let size = film.videoComposition.renderSize
+        try await run(Job(
+            asset: film.asset, video: video, audio: audio,
+            // Already upright and with square pixels.
+            picture: Picture(
+                width: Int(size.width), height: Int(size.height), pixel: (1, 1), isHEVC: false, bitRate: 0,
+                frameRate: film.framesPerSecond, transform: .identity),
+            range: 0...film.duration.seconds, options: options, compactBitRate: ExportOptions.memoryVideoBitRate,
+            target: target, progress: progress))
+    }
+
+    private static func run(_ job: Job) async throws {
         do {
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -108,7 +148,7 @@ public enum RecordingExporter {
             try Task.checkCancellation()
         } catch {
             job.abandon()
-            try? FileManager.default.removeItem(at: target)
+            try? FileManager.default.removeItem(at: job.target)
             throw error
         }
     }
@@ -197,14 +237,26 @@ public enum RecordingExporter {
         return (horizontal, vertical)
     }
 
+    /// What a job reads.
+    private struct Picture {
+        var width: Int
+        var height: Int
+        var pixel: (horizontal: Int, vertical: Int)
+        var isHEVC: Bool
+        var bitRate: Float
+        var frameRate: Float
+        var transform: CGAffineTransform
+    }
+
     /// A running export. `run` works on a single thread; only `cancel` comes from outside.
     private final class Job: @unchecked Sendable {
         private let reader: AVAssetReader
         private let writer: AVAssetWriter
-        private let videoOutput: AVAssetReaderTrackOutput
+        let target: URL
+        private let videoOutput: AVAssetReaderOutput
         private let videoInput: AVAssetWriterInput
         private let adaptor: AVAssetWriterInputPixelBufferAdaptor
-        private var audioOutput: AVAssetReaderTrackOutput?
+        private var audioOutput: AVAssetReaderOutput?
         private var audioInput: AVAssetWriterInput?
         private let enhancer: PictureEnhancer?
         private let enlarger: PictureEnlarger?
@@ -215,34 +267,32 @@ public enum RecordingExporter {
         private var isCancelled = false
 
         init(
-            asset: AVAsset, video: AVAssetTrack, audio: AVAssetTrack?, format: CMFormatDescription, bitRate: Float,
-            frameRate: Float, transform: CGAffineTransform, range: ClosedRange<Double>, options: ExportOptions, target: URL,
+            asset: AVAsset, video: AVAssetReaderOutput, audio: AVAssetReaderOutput?, picture: Picture,
+            range: ClosedRange<Double>, options: ExportOptions, compactBitRate: Int, target: URL,
             progress: @escaping @Sendable (Double) -> Void
         ) throws {
             self.range = CMTimeRange(
                 start: CMTime(seconds: range.lowerBound, preferredTimescale: 600),
                 end: CMTime(seconds: range.upperBound, preferredTimescale: 600))
             self.progress = progress
+            self.target = target
             gain = options.gain
             enhancer = PictureEnhancer(
                 strength: options.strength, tones: options.tones, adjustments: options.adjustments)
 
             reader = try AVAssetReader(asset: asset)
             reader.timeRange = self.range
-            videoOutput = AVAssetReaderTrackOutput(track: video, outputSettings: RecordingExporter.pixelFormat)
+            videoOutput = video
             videoOutput.alwaysCopiesSampleData = false
             reader.add(videoOutput)
 
             writer = try AVAssetWriter(outputURL: target, fileType: .mp4)
             writer.shouldOptimizeForNetworkUse = true
             writer.metadata = RecordingExporter.metadata(title: options.title, date: options.date)
-            let size = CMVideoFormatDescriptionGetDimensions(format)
-            var pixel = RecordingExporter.pixelAspect(format)
-            var width = Int(size.width)
-            var height = Int(size.height)
+            var (width, height, pixel) = (picture.width, picture.height, picture.pixel)
             // Copies of barely compressed videos would otherwise be just as huge.
             let limit = 20_000_000 * max(1, Double(width * height) / Double(720 * 576))
-            var rate = max(3_000_000, Int(min(Double(bitRate), limit)))
+            var rate = max(3_000_000, Int(min(Double(picture.bitRate), limit)))
             enlarger = PictureEnlarger(strength: options.enlargement, width: width, height: height, pixel: pixel)
             if let enlarger {
                 (width, height, pixel) = (enlarger.width, enlarger.height, (1, 1))
@@ -253,13 +303,13 @@ public enum RecordingExporter {
                 width = Int((Double(width * pixel.horizontal) / Double(pixel.vertical) * scale / 2).rounded()) * 2
                 height = Int((Double(height) * scale / 2).rounded()) * 2
                 pixel = (1, 1)
-                rate = Int(Double(ExportOptions.compactVideoBitRate) * Double(width * height) / Double(768 * 576))
+                rate = Int(Double(compactBitRate) * Double(width * height) / Double(768 * 576))
             }
-            let isHEVC = !options.isCompact && CMFormatDescriptionGetMediaSubType(format) == kCMVideoCodecType_HEVC
+            let isHEVC = !options.isCompact && picture.isHEVC
             var compression: [String: Any] = [
                 AVVideoAverageBitRateKey: rate,
                 AVVideoMaxKeyFrameIntervalDurationKey: 2,
-                AVVideoExpectedSourceFrameRateKey: max(1, Int(frameRate.rounded())),
+                AVVideoExpectedSourceFrameRateKey: max(1, Int(picture.frameRate.rounded())),
                 AVVideoPixelAspectRatioKey: [
                     AVVideoPixelAspectRatioHorizontalSpacingKey: pixel.horizontal,
                     AVVideoPixelAspectRatioVerticalSpacingKey: pixel.vertical,
@@ -274,26 +324,25 @@ public enum RecordingExporter {
             ])
             videoInput.expectsMediaDataInRealTime = false
             // Videos from phones are often stored lying on their side.
-            videoInput.transform = transform
+            videoInput.transform = picture.transform
             var attributes = enlarger?.bufferAttributes ?? RecordingExporter.pixelFormat
             if enlarger == nil {
-                attributes[kCVPixelBufferWidthKey as String] = Int(size.width)
-                attributes[kCVPixelBufferHeightKey as String] = Int(size.height)
+                attributes[kCVPixelBufferWidthKey as String] = picture.width
+                attributes[kCVPixelBufferHeightKey as String] = picture.height
             }
             adaptor = AVAssetWriterInputPixelBufferAdaptor(
                 assetWriterInput: videoInput, sourcePixelBufferAttributes: attributes)
             writer.add(videoInput)
 
             if let audio {
-                let output = AVAssetReaderTrackOutput(track: audio, outputSettings: PCM.settings)
-                reader.add(output)
+                reader.add(audio)
                 let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
                     AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: PCM.sampleRate,
                     AVNumberOfChannelsKey: PCM.channels, AVEncoderBitRateKey: options.isCompact ? ExportOptions.compactAudioBitRate : RecordingSettings.audioBitRate,
                 ])
                 input.expectsMediaDataInRealTime = false
                 writer.add(input)
-                audioOutput = output
+                audioOutput = audio
                 audioInput = input
             }
         }

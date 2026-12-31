@@ -11,6 +11,7 @@ enum Demo: String, CaseIterable {
     case ohneGeraet = "ohne-geraet", aufnahme, raender, verbessern, infos, teilen
     case kapitel, schneiden, korrektur, datum, einrichtung, einrichtungFertig = "einrichtung-fertig"
     case bibliothek, bibliothekFilm = "bibliothek-film", bibliothekEinband = "bibliothek-einband"
+    case erinnerung
 
     static let current = ProcessInfo.processInfo.environment["VHS_DEMO"].flatMap(Demo.init)
 
@@ -36,6 +37,14 @@ enum Demo: String, CaseIterable {
             model.showsShelves = true
             return
         }
+        if self == .erinnerung {
+            try DemoFilms.writeTape(to: folder.appendingPathComponent("Summer 1994.mp4"))
+            library.refresh(folder: folder, recording: nil)
+            library.setMemoryLength(.short)
+            library.page = .share
+            model.page = .library
+            return
+        }
         for (index, name) in ["Summer 1994", "First day of school", "Christmas at Grandma’s"].enumerated() {
             let file = folder.appendingPathComponent("\(name).mp4")
             try Data(count: 1_000).write(to: file)
@@ -54,7 +63,7 @@ enum Demo: String, CaseIterable {
             for: first)
 
         switch self {
-        case .ohneGeraet, .bibliothek, .bibliothekFilm, .bibliothekEinband: break
+        case .ohneGeraet, .bibliothek, .bibliothekFilm, .bibliothekEinband, .erinnerung: break
         case .einrichtung: model.showsSetup = true
         case .einrichtungFertig:
             model.videoDevices = [DeviceInfo(id: "v", name: "AV to USB2.0", isUSB: true)]
@@ -132,6 +141,7 @@ enum Demo: String, CaseIterable {
         Self.previewLayer(in: window.contentView?.layer)?.contents = Self.picture(faded: true)
         if environment["VHS_DEMO_PROBE"] != nil { await probe(model, window) }
         if model.showsShelves { await showShelves(model.shelf) }
+        if self == .erinnerung { await showMemory(model.library) }
         try? await Task.sleep(for: .seconds(1))
         if let path = environment["VHS_DEMO_FENSTER"] {
             var target = "-l\((window.attachedSheet ?? window).windowNumber)"
@@ -186,6 +196,13 @@ enum Demo: String, CaseIterable {
         _ = try? await shelf.page?.callAsyncJavaScript(
             "document.querySelectorAll('.frozen').forEach(i => i.remove())", arguments: [:], in: nil, contentWorld: .page)
         return image?.tiffRepresentation.flatMap(NSBitmapImageRep.init)?.representation(using: .png, properties: [:])
+    }
+
+    private func showMemory(_ library: LibraryModel) async {
+        for _ in 0..<100 where library.memoryLengths == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        library.findMemoryScenes()
+        for _ in 0..<300 where library.memory == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(3))
     }
 
     private func showShelves(_ shelf: ShelfModel) async {
@@ -296,8 +313,18 @@ enum DemoFilms {
         }
     }
 
+    /// Drawings of several films, a bit more than a minute long.
+    static func writeTape(to file: URL) throws {
+        let stills = ["Summer by the Sea", "Lisa’s Birthday", "Garden Party", "Village Fair", "Skiing Holiday"].flatMap { title in
+            (1...4).compactMap { NSImage(contentsOf: folder.appendingPathComponent("\(title)-\($0).jpg")) }
+                .compactMap { $0.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+        }
+        guard !stills.isEmpty else { throw CocoaError(.fileNoSuchFile) }
+        try write(stills, to: file, frames: 660, framesPerStill: 60)
+    }
+
     /// Eight seconds, during which the picture slowly comes closer.
-    static func write(_ stills: [CGImage], to file: URL, frames: Int = 80) throws {
+    static func write(_ stills: [CGImage], to file: URL, frames: Int = 80, framesPerStill: Int = 20) throws {
         let writer = try AVAssetWriter(outputURL: file, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 640, AVVideoHeightKey: 480,
@@ -319,8 +346,8 @@ enum DemoFilms {
                 data: CVPixelBufferGetBaseAddress(buffer), width: 640, height: 480, bitsPerComponent: 8,
                 bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) {
-                let closer = CGFloat(frame % 20) * 1.5
-                context.draw(stills[frame / 20 % stills.count], in: CGRect(x: -closer, y: -closer, width: 640 + 2 * closer, height: 480 + 2 * closer))
+                let closer = CGFloat(frame % framesPerStill) * 1.5
+                context.draw(stills[frame / framesPerStill % stills.count], in: CGRect(x: -closer, y: -closer, width: 640 + 2 * closer, height: 480 + 2 * closer))
             }
             CVPixelBufferUnlockBaseAddress(buffer, [])
             adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10))
