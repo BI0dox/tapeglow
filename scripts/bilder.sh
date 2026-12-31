@@ -22,7 +22,7 @@ shoot() { # state, file name, language
     local pid=$!
     for _ in $(seq 80); do [[ -s "$work/fenster" ]] && break; sleep 0.5; done
     [[ -s "$work/fenster" ]] || { echo "No window for $state"; kill $pid; return 1; }
-    screencapture -x -o "-l$(cat "$work/fenster")" "$target/$name.png"
+    screencapture -x -o "$(cat "$work/fenster")" "$target/$name.png"
     kill $pid
     wait $pid 2>/dev/null || true
 }

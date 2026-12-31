@@ -25,6 +25,7 @@ jobs:
       - run: |
           sed -i '' -e '/^for state in ohne-geraet/d' -e '/^VHS_DEMO_PROBE/d' -e '/-deutsch de$/d' -e '/^for language/,/^done/d' -e '/^export/,$d' scripts/bilder.sh
           echo 'shoot infos infos; shoot bibliothek bibliothek-deutsch de; VHS_DEMO_PROBE=1 shoot ohne-geraet fenstergroessen' >> scripts/bilder.sh
+          (sleep 75; screencapture -x build/bilder/ganz.png) &
           scripts/bilder.sh build/bilder 2>&1 | tail -60
       - if: always()
         run: |

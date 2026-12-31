@@ -133,7 +133,11 @@ enum Demo: String, CaseIterable {
         if model.showsShelves { await showShelves(model.shelf) }
         try? await Task.sleep(for: .seconds(1))
         if let path = environment["VHS_DEMO_FENSTER"] {
-            try? "\((window.attachedSheet ?? window).windowNumber)".write(toFile: path, atomically: true, encoding: .utf8)
+            // The library is drawn by WebKit in a program of its own, so it only shows in pictures of the screen.
+            let frame = window.frame, height = window.screen?.frame.height ?? 0
+            let area = "-R\(Int(frame.minX)),\(Int(height - frame.maxY)),\(Int(frame.width)),\(Int(frame.height))"
+            let target = model.showsShelves ? area : "-l\((window.attachedSheet ?? window).windowNumber)"
+            try? target.write(toFile: path, atomically: true, encoding: .utf8)
         }
     }
 
