@@ -182,6 +182,16 @@ final class ShelfTests: XCTestCase {
         XCTAssertNil(model.notice)
     }
 
+    /// Only own recordings stand on the shelf, never samples.
+    func testStartsEmpty() async throws {
+        let model = model()
+        try await show(model)
+        let state = try await js(model, "return [library.state.tapes, library.state.shelves]") as? [Int]
+        XCTAssertEqual(state, [0, 1])
+        let bundled = try FileManager.default.subpathsOfDirectory(atPath: LibraryFiles.folder.path)
+        XCTAssertEqual(bundled.filter { ["mp4", "mov", "m4v", "jpg", "png"].contains(($0 as NSString).pathExtension) }, [])
+    }
+
     func testSavesDesignedCover() async throws {
         let video = try film("Holiday.mp4")
         let model = model()
