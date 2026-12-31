@@ -15,7 +15,7 @@ final class ShelfModel: NSObject {
     private(set) weak var page: ShelfWebView?
 
     private let defaults: UserDefaults
-    private let files = LibraryFiles()
+    let files = LibraryFiles()
     private var isReady = false
     private var waiting: (Recording, isNew: Bool)?
     private var lastTapes: [[String: AnyHashable]] = []

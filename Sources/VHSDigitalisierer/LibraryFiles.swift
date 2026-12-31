@@ -20,6 +20,7 @@ final class LibraryFiles: NSObject, WKURLSchemeHandler {
     private var running: [ObjectIdentifier: Task<Void, Never>] = [:]
     /// Largest number of bytes that a single request has received. For tests.
     private(set) var mostBytes = 0
+    private(set) var allBytes = 0
 
     func update(_ recordings: [Recording]) {
         self.recordings = Dictionary(recordings.map { ($0.url.lastPathComponent, $0) }) { first, _ in first }
@@ -112,6 +113,7 @@ final class LibraryFiles: NSObject, WKURLSchemeHandler {
             guard !data.isEmpty else { throw URLError(.cannotDecodeRawData) }
             task.didReceive(data)
             position += data.count
+            allBytes += data.count
             mostBytes = max(mostBytes, position - range.lowerBound)
             // A tape has gigabytes. Slower than the disk, but much faster than any film, so WebKit can say when it has enough.
             if position - range.lowerBound > 8 << 20 {

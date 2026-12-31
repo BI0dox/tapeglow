@@ -105,6 +105,7 @@ final class ShelfTests: XCTestCase {
         try await js(model, "library.parts.player.mode = 'pause'; await new Promise(r => setTimeout(r, 600))")
         let color = try await js(model, """
             const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+            library.parts.draw();
             c.drawImage(library.parts.vg.canvas, 0, 0, 8, 8);
             return [...c.getImageData(6, 4, 1, 1).data];
             """) as? [Int]
@@ -123,6 +124,45 @@ final class ShelfTests: XCTestCase {
         XCTAssertEqual(names?.first, "Our films")
         XCTAssertEqual(names?.count, 2)
         XCTAssertEqual(try Data(contentsOf: video), before, "The library must never change a recording")
+    }
+
+    /// A whole tape has several gigabytes. Only the needed parts may be read, and the table of contents lies at the very end.
+    func testPlaysHugeFilmsWithoutReadingThemWhole() async throws {
+        let video = try film("Whole tape.mp4")
+        let gap = 3 << 30
+        try insertGap(of: gap, into: video)
+        let model = model()
+        try await show(model)
+        model.shelf.open(try XCTUnwrap(model.library.recordings.first), isNew: false)
+        try await wait("the film plays") { try await js(model, "return library.state.time > 0.5") as? Bool == true }
+        try await Task.sleep(for: .seconds(8))
+        print("BYTES", model.shelf.files.mostBytes, model.shelf.files.allBytes)
+        XCTAssertLessThan(model.shelf.files.allBytes, 300 << 20)
+        try await js(model, "library.parts.player.tape.own.currentTime = 15; await new Promise(r => setTimeout(r, 3000))")
+        let state = try await js(model, "const v = library.parts.player.tape.own; return v.currentTime >= 15 && v.readyState >= 2") as? Bool
+        XCTAssertEqual(state, true)
+    }
+
+    /// Puts an empty box before the table of contents. The file system does not store the gap.
+    private func insertGap(of size: Int, into file: URL) throws {
+        let data = try Data(contentsOf: file)
+        var position = 0
+        while position + 8 <= data.count {
+            let head = data[position..<position + 8]
+            let length = head.prefix(4).reduce(0) { $0 << 8 | Int($1) }
+            if head.suffix(4) == Data("moov".utf8) {
+                let handle = try FileHandle(forWritingTo: file)
+                defer { try? handle.close() }
+                try handle.seek(toOffset: UInt64(position))
+                try handle.write(contentsOf: withUnsafeBytes(of: UInt32(size).bigEndian) { Data($0) } + Data("free".utf8))
+                try handle.seek(toOffset: UInt64(position + size))
+                try handle.write(contentsOf: data[position...])
+                return
+            }
+            try XCTSkipIf(length < 8, "Unexpected structure")
+            position += length
+        }
+        XCTFail("No table of contents")
     }
 
     func testAddsVideosFromOutside() async throws {
