@@ -2,15 +2,15 @@ import AVFoundation
 import SwiftUI
 import VHSKern
 
-/// Seitenleiste: oben die neue Aufnahme, darunter alle fertigen.
-/// Das Modell wird nicht beobachtet, damit nicht jeder Pegelausschlag die Liste neu aufbaut.
+/// Sidebar: the new recording at the top, all finished ones below.
+/// The model is not observed, so that the list is not rebuilt with every change of the sound level.
 struct SidebarView: View {
     enum Item: Hashable { case capture, recording(URL) }
 
     let model: AppModel
     @ObservedObject var library: LibraryModel
     let page: AppModel.Page
-    /// Sekunden seit Beginn der laufenden Aufnahme.
+    /// Seconds since the running recording began.
     let recordingTime: Int?
 
     var body: some View {
@@ -29,7 +29,7 @@ struct SidebarView: View {
                         canPreview: recordingTime == nil,
                         loadPreview: { await library.preview(of: recording) })
                         .tag(Item.recording(recording.url))
-                        // Während eine Kopie entsteht, bleibt ihre Aufnahme gewählt.
+                        // While a copy is being created, its recording stays selected.
                         .selectionDisabled(library.isExporting && recording.url != library.selection)
                 }
                 if library.visibleRecordings.isEmpty {
@@ -162,7 +162,7 @@ struct EnhanceView: View {
         .inspector(isPresented: .constant(true)) {
             options.inspectorColumnWidth(min: 290, ideal: 320, max: 400)
         }
-        // Die Auswertung liest die ganze Datei und soll keine laufende Aufnahme stören.
+        // The analysis reads the whole file and should not disturb a running recording.
         .task(id: "\(recording.url.path)\(recording.date)\(isRecording)") {
             if !isRecording { library.analyze() }
         }
@@ -319,7 +319,7 @@ struct EnhanceView: View {
     }
 }
 
-/// Zeigt links das Original und rechts die Verbesserung; die Trennlinie lässt sich ziehen.
+/// Shows the original on the left and the enhanced version on the right; the dividing line can be dragged.
 struct ComparisonView: View {
     let comparison: LibraryModel.Comparison?
     @State private var split = 0.5

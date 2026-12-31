@@ -10,7 +10,7 @@ enum PhotosLibrary {
         }
     }
 
-    /// Kopiert das Video in Apple Fotos und ordnet es unter dem Aufnahmedatum ein.
+    /// Copies the video to Apple Photos and files it under its recording date.
     static func add(_ url: URL, date: Date?) async throws {
         let access = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard access == .authorized || access == .limited else { throw Failure.denied }

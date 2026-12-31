@@ -14,7 +14,7 @@ public enum RecordingError: LocalizedError {
     }
 }
 
-/// Schreibt Bild und Ton in eine MP4-Datei. Alle Aufrufe müssen auf derselben Queue erfolgen.
+/// Writes picture and sound to an MP4 file. All calls have to be made on the same queue.
 public final class RecordingWriter {
     public let url: URL
     public private(set) var droppedFrames = 0
@@ -36,9 +36,9 @@ public final class RecordingWriter {
     private var lastVideoTime = CMTime.invalid
     private var previousFrameTime = CMTime.invalid
 
-    /// Sekunden Ton, die nicht angekommen sind und als Stille in der Datei stehen.
+    /// Seconds of sound that did not arrive and are in the file as silence.
     public private(set) var lostAudioSeconds: Double = 0
-    /// Geschriebene Tonwerte je Kanal seit `startTime`, einschließlich eingefügter Stille.
+    /// Sound values written for each channel since `startTime`, including inserted silence.
     private var writtenAudioFrames: Int64 = 0
     private var lastAudioEnd: CMTime?
     private var hasSkippedAudio = false
@@ -56,10 +56,10 @@ public final class RecordingWriter {
         height = sourceHeight - crop.top - crop.bottom
 
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        // Alle zehn Sekunden einen abspielbaren Stand sichern, falls der Mac abstürzt.
+        // Save a playable state every ten seconds, in case the Mac crashes.
         writer.movieFragmentInterval = CMTime(value: 10, timescale: 1)
 
-        // Das Seitenverhältnis gilt für das ganze Bild. Der Ausschnitt behält so seine Proportionen.
+        // The aspect ratio applies to the whole picture. This way the cropped part keeps its proportions.
         let pixel = settings.aspect.pixelAspect(width: sourceWidth, height: sourceHeight)
         var compression: [String: Any] = [
             AVVideoAverageBitRateKey: settings.videoBitRate(width: width, height: height),
@@ -135,14 +135,14 @@ public final class RecordingWriter {
         else { return }
         let count = CMSampleBufferGetNumSamples(sample)
 
-        // Der Writer reiht Ton ohne Rücksicht auf Zeitstempel aneinander. Fehlt ein Stück, muss Stille
-        // hinein, sonst rückt der ganze restliche Ton nach vorn.
+        // The writer joins sound together regardless of time stamps. If a piece is missing, silence has to
+        // go in, otherwise all the remaining sound moves forward.
         let isFirst = lastAudioEnd == nil
         let hasGap = lastAudioEnd.map { CMTimeSubtract(time, $0).seconds > 0.01 } ?? true
         lastAudioEnd = CMTimeAdd(time, CMTime(value: CMTimeValue(count), timescale: CMTimeScale(rate)))
         let missing = Int64((CMTimeSubtract(time, startTime).seconds * rate).rounded()) - writtenAudioFrames
         let isLoss = hasGap || hasSkippedAudio
-        // Ohne Aussetzer summieren sich nur winzige Abweichungen der Uhren; die gleicht erst eine größere Summe aus.
+        // Without dropouts, only tiny differences between the clocks add up; they are only evened out once the sum is larger.
         if missing > 0, isLoss || Double(missing) / rate > 0.08 {
             let filled = appendSilence(missing, format: format, rate: rate, to: audioInput)
             if isLoss, !isFirst { lostAudioSeconds += Double(filled) / rate }
@@ -159,7 +159,7 @@ public final class RecordingWriter {
         writtenAudioFrames += Int64(count)
     }
 
-    /// Schreibt Stille und liefert, wie viele Tonwerte je Kanal der Writer angenommen hat.
+    /// Writes silence and returns how many sound values for each channel the writer has accepted.
     private func appendSilence(
         _ count: Int64, format: CMFormatDescription, rate: Double, to input: AVAssetWriterInput
     ) -> Int64 {
@@ -198,7 +198,7 @@ public final class RecordingWriter {
         }
         try checkStatus()
         if audioInput != nil, let startTime {
-            // Ton, der bis zum Schluss ausblieb. Kleine Reste sind normal.
+            // Sound that was missing until the end. Small remainders are normal.
             let missing = duration - (lastAudioEnd.map { CMTimeSubtract($0, startTime).seconds } ?? 0)
             if missing > 1 { lostAudioSeconds += missing }
         }
@@ -214,7 +214,7 @@ public final class RecordingWriter {
         let fallback = CMTimeMultiplyByRatio(settings.standard.frameDuration, multiplier: 1, divisor: 2)
         guard previousFrameTime.isNumeric else { return fallback }
         let half = CMTimeMultiplyByRatio(CMTimeSubtract(time, previousFrameTime), multiplier: 1, divisor: 2)
-        // Nach einem Aussetzer wäre der Abstand zu groß.
+        // After a dropout, the distance would be too large.
         return half.seconds > 0.005 && half.seconds < 0.03 ? half : fallback
     }
 

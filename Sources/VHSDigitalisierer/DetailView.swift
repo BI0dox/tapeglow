@@ -88,7 +88,7 @@ struct InfoView: View {
             .scrollContentBackground(.hidden)
             cover.frame(width: 200).padding(20)
         }
-        // Eigene Felder je Aufnahme, damit eine halbe Eingabe nicht zur nächsten wandert.
+        // Separate fields for each recording, so that a half-finished entry does not move on to the next one.
         .id(recording.url)
         .task(id: "\(recording.url.path)\(recording.date)\(isRecording)") {
             if !isRecording { library.findDate() }

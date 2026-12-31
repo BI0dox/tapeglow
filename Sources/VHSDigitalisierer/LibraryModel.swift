@@ -26,11 +26,11 @@ final class LibraryModel: ObservableObject {
     @Published var selection: URL? { didSet { if selection != oldValue { selectionChanged() } } }
 
     @Published var search = ""
-    /// Gewählter Bereich in der Ansicht einer Aufnahme.
+    /// Selected section in the view of a recording.
     @Published var page = Page.info
     @Published var infos: [URL: RecordingInfo] = [:]
     @Published var cover: NSImage?
-    /// Handy-Version je Aufnahme, solange die App läuft.
+    /// Phone version of each recording, as long as the app is running.
     @Published private var phoneVersions: [URL: URL] = [:]
     var phoneVersion: URL? { selection.flatMap { phoneVersions[$0] } }
     @Published var isAddingToPhotos = false
@@ -57,7 +57,7 @@ final class LibraryModel: ObservableObject {
     @Published var analysis: RecordingAnalysis?
     @Published var analysisProgress: Double?
     @Published var comparison: Comparison?
-    /// Stelle des Vergleichsbilds als Anteil der Länge.
+    /// Position of the comparison picture as a share of the length.
     @Published var position = 0.3
     @Published var exportProgress: Double?
     @Published var results: [URL] = []
@@ -99,7 +99,7 @@ final class LibraryModel: ObservableObject {
         recordings.filter { info(for: $0).matches(search, fileName: $0.name) }
     }
 
-    // MARK: Archiv
+    // MARK: Archive
 
     private func store(for url: URL) -> ArchiveStore { ArchiveStore(folder: url.deletingLastPathComponent()) }
 
@@ -151,7 +151,7 @@ final class LibraryModel: ObservableObject {
     }
 
     private func loadCover() {
-        // Aus Daten laden, weil NSImage sonst nach einem Austausch das alte Bild behält.
+        // Load from data, because NSImage would otherwise keep the old picture after it was replaced.
         cover = selection.flatMap { try? Data(contentsOf: store(for: $0).coverURL($0)) }.flatMap(NSImage.init(data:))
     }
 
@@ -282,7 +282,7 @@ final class LibraryModel: ObservableObject {
         update(info, for: recording)
     }
 
-    // MARK: Teilen
+    // MARK: Sharing
 
     func createPhoneVersion() {
         guard let recording = selected, let duration = durations[recording.url], !isBusy else { return }
@@ -370,9 +370,9 @@ final class LibraryModel: ObservableObject {
         return isDecodable && !isProtected
     }
 
-    // MARK: Liste
+    // MARK: List
 
-    /// - Parameter recording: Datei der laufenden Aufnahme; sie erscheint erst, wenn sie fertig ist.
+    /// - Parameter recording: File of the running recording; it only shows up once it is finished.
     func refresh(folder: URL, recording: URL?) {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
         let files = (try? FileManager.default.contentsOfDirectory(
@@ -386,7 +386,7 @@ final class LibraryModel: ObservableObject {
                     url: url, date: values?.contentModificationDate ?? .distantPast, size: Int64(values?.fileSize ?? 0))
             }
             .sorted { $0.date > $1.date }
-        // Unter demselben Namen kann inzwischen ein anderes Video liegen.
+        // A different video may have the same name by now.
         let unchanged = Set(old).intersection(recordings).reduce(into: Set<URL>()) { $0.insert($1.url) }
         durations = durations.filter { unchanged.contains($0.key) }
         thumbnails = thumbnails.filter { unchanged.contains($0.key) }
@@ -394,7 +394,7 @@ final class LibraryModel: ObservableObject {
         let selectionIsStale = selection.map { url in old.contains { $0.url == url } && !unchanged.contains(url) } ?? false
         let store = ArchiveStore(folder: folder)
         infos = recordings.reduce(into: [:]) { $0[$1.url] = store.info(for: $1.url) }
-        // Dieselbe Datei kann als URL anders geschrieben sein als bei der Aufnahme.
+        // The URL of the same file can be spelled differently than during the recording.
         if let selection, let match = recordings.first(where: { $0.url.path == selection.path }) {
             if match.url != selection { self.selection = match.url }
         } else if !isExporting {
@@ -444,7 +444,7 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    // MARK: Auswertung und Vergleich
+    // MARK: Analysis and comparison
 
     private func selectionChanged() {
         cancelAnalysis()
@@ -466,7 +466,7 @@ final class LibraryModel: ObservableObject {
         analysisProgress = nil
     }
 
-    /// Sucht leere Stellen, Kontrast und Lautstärke der gewählten Aufnahme.
+    /// Looks for empty parts, contrast and volume of the selected recording.
     func analyze() {
         guard let url = selection, analysis == nil, analysisTask == nil else { return }
         analysisProgress = 0
@@ -502,7 +502,7 @@ final class LibraryModel: ObservableObject {
         let adjustments = adjustments
         let enlargement = enlargement
         comparisonTask = Task {
-            // Beim Ziehen am Regler nicht für jeden Zwischenwert rechnen.
+            // While the slider is being dragged, do not compute every value in between.
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled, let duration = try? await AVURLAsset(url: url).load(.duration).seconds else { return }
             let pair = try? await RecordingExporter.comparison(
@@ -512,7 +512,7 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    // MARK: Kopie erstellen
+    // MARK: Creating a copy
 
     /// Whether the selected recording has been cut by hand. That then counts instead of the automatic cuts.
     var isCut: Bool { selected.map { !cuts(of: $0).isEmpty } ?? false }
@@ -531,7 +531,7 @@ final class LibraryModel: ObservableObject {
     /// Everything that ends up in new files.
     var parts: [ClosedRange<Double>] { films.flatMap { $0 } }
 
-    /// Stellen, die in den neuen Dateien fehlen werden.
+    /// Parts that will be missing from the new files.
     var omitted: [ClosedRange<Double>] {
         guard let analysis else { return [] }
         var result: [ClosedRange<Double>] = []
@@ -544,7 +544,7 @@ final class LibraryModel: ObservableObject {
         return result
     }
 
-    /// Zeigt die Mitte des Abschnitts im Vergleichsbild.
+    /// Shows the middle of the section in the comparison picture.
     func show(_ range: ClosedRange<Double>) {
         guard let analysis, analysis.duration > 0 else { return }
         position = min(0.98, (range.lowerBound + range.upperBound) / 2 / analysis.duration)
@@ -650,7 +650,7 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    /// Nennt die Aufnahme beim Namen, wenn inzwischen eine andere gewählt ist.
+    /// Mentions the recording by name if a different one is selected by now.
     private func report(_ text: String, for recording: Recording) {
         message = selection == recording.url ? text : String(localized: "“\(title(of: recording))”: \(text)")
     }

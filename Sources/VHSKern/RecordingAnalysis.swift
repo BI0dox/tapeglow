@@ -1,13 +1,13 @@
 import AVFoundation
 import CoreGraphics
 
-/// Was die App über eine fertige Aufnahme herausgefunden hat.
+/// What the app has found out about a finished recording.
 public struct RecordingAnalysis: Sendable {
     public var duration: Double
-    /// Abschnitte mit Bild oder Ton, in Sekunden. Dazwischen liegen leere Stellen.
+    /// Sections with picture or sound, in seconds. The parts between them are empty.
     public var segments: [ClosedRange<Double>]
     public var tones: ToneRange
-    /// Faktor, der leisen Ton auf übliche Lautstärke bringt.
+    /// Factor that brings quiet sound to the usual volume.
     public var gain: Float
     /// Start of the first scene and of each clearly different one after it.
     public var chapters: [Chapter]
@@ -22,7 +22,7 @@ public struct RecordingAnalysis: Sendable {
         self.chapters = chapters
     }
 
-    /// Die Aufnahme ohne leeren Anfang und Schluss.
+    /// The recording without its empty start and end.
     public var trimmed: ClosedRange<Double> {
         guard let first = segments.first, let last = segments.last else { return 0...duration }
         return first.lowerBound...last.upperBound
@@ -39,7 +39,7 @@ public struct RecordingAnalysis: Sendable {
         let step = 2.0
         let generator = AVAssetImageGenerator(asset: asset)
         generator.maximumSize = CGSize(width: 160, height: 160)
-        // Schlüsselbilder liegen alle zwei Sekunden; so muss nicht jedes Bild entpackt werden.
+        // There is a key frame every two seconds, so not every picture has to be decoded.
         generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 1)
         generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 1)
         let count = max(1, Int(duration / step))
@@ -99,7 +99,7 @@ public struct RecordingAnalysis: Sendable {
         return times.sorted().map { Chapter(time: $0) }
     }
 
-    /// Schneidet nur zwischen zwei sicher leeren Stellen, damit am Rand kein Inhalt verloren geht.
+    /// Only cuts between two parts that are surely empty, so that nothing is lost at the edges.
     static func segments(
         samples: [(time: Double, isBlank: Bool)], duration: Double, minimumGap: Double = 4
     ) -> [ClosedRange<Double>] {
@@ -125,7 +125,7 @@ public struct RecordingAnalysis: Sendable {
             position = max(position, gap.upperBound)
         }
         if position < duration { result.append(position...duration) }
-        // Eine durchgehend leere Aufnahme bleibt, wie sie ist.
+        // A recording that is empty throughout stays as it is.
         return result.isEmpty ? [0...duration] : result
     }
 
@@ -144,7 +144,7 @@ public struct RecordingAnalysis: Sendable {
         return range.white - range.black < 64 ? .full : range
     }
 
-    /// Hebt die lauten Stellen auf etwa -20 dB an, höchstens um 12 dB. Lauter Ton bleibt unverändert.
+    /// Raises the loud parts to about -20 dB, by 12 dB at most. Loud sound stays unchanged.
     static func gain(_ levels: [Float]) -> Float {
         let audible = levels.filter { $0 > SignalMonitor.silenceThreshold }.sorted()
         guard !audible.isEmpty else { return 1 }
@@ -159,7 +159,7 @@ public struct RecordingAnalysis: Sendable {
         return first > last || levels[first...last].allSatisfy { $0 < SignalMonitor.silenceThreshold }
     }
 
-    /// Mittlerer Pegel jeder Sekunde in dB; leer ohne Tonspur.
+    /// Average level of each second in dB; empty without a sound track.
     private static func audioLevels(_ asset: AVURLAsset) async throws -> [Float] {
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return [] }
         let reader = try AVAssetReader(asset: asset)
@@ -223,7 +223,7 @@ public struct RecordingAnalysis: Sendable {
         let height = 48
         guard let pixels = grayPixels(image, width: width, height: height) else { return nil }
         var histogram = [Int](repeating: 0, count: 256)
-        // Ränder weglassen, wie bei der Erkennung während der Aufnahme.
+        // Leave out the borders, as in the detection during a recording.
         for y in 4..<(height - 6) {
             for x in 4..<(width - 4) { histogram[Int(pixels[y * width + x])] += 1 }
         }
@@ -231,7 +231,7 @@ public struct RecordingAnalysis: Sendable {
     }
 }
 
-/// Entpackter Ton als Gleitkommawerte, 48 kHz Stereo.
+/// Decoded sound as floating-point values, 48 kHz stereo.
 enum PCM {
     static let sampleRate = 48_000.0
     static let channels = 2
@@ -259,7 +259,7 @@ enum PCM {
         }
     }
 
-    /// Verstärkt und rundet Spitzen weich ab, statt sie hart abzuschneiden.
+    /// Amplifies and rounds off peaks softly instead of clipping them.
     static func amplify(_ sample: CMSampleBuffer, by gain: Float) {
         guard gain != 1 else { return }
         withSamples(of: sample) { values in

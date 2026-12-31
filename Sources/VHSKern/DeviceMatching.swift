@@ -11,8 +11,8 @@ public struct DeviceInfo: Identifiable, Hashable, Sendable {
 }
 
 public enum DeviceMatching {
-    /// Sucht das Tongerät, das zum Bildgerät gehört. Liefert nie das eingebaute Mikrofon,
-    /// damit nicht unbemerkt Raumton statt Kassettenton aufgenommen wird.
+    /// Looks for the sound device that belongs to the video device. Never returns the built-in microphone,
+    /// so that the sound of the room is not recorded by accident instead of the tape.
     public static func audioDevice(for video: DeviceInfo, among audio: [DeviceInfo]) -> DeviceInfo? {
         let usb = audio.filter(\.isUSB)
         let name = video.name.lowercased()
