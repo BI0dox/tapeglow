@@ -141,6 +141,11 @@ Choose a recording on the left. The pages at the top follow the order in which y
 | **Enhance** | Refresh the picture, correct colors, remove empty parts, boost quiet sound, and make a larger copy for big TVs. |
 | **Share** | Create a phone version, add the film to Apple Photos, or share the original file. |
 
+<p align="center">
+  <img src="docs/screenshot-info.png" alt="The Info page, suggesting two dates that were found in the picture" width="820"><br>
+  <sub>Tapeglow found two dates in the picture and suggests them</sub>
+</p>
+
 To work on a video you already have, click *Add Videos …* below the list or drag the file onto it. Tapeglow makes a
 copy and leaves your file where it is.
 
