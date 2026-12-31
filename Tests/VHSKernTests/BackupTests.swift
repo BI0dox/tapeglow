@@ -36,6 +36,11 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(try files(), ["Beach.mp4", "VHS-Archiv"])
     }
 
+    func testKeepsTheFileType() async throws {
+        let copy = try await BackupStore(folder: disk).backUp(try video("Beach.mov", 7))
+        XCTAssertEqual(copy.lastPathComponent, "Beach.mov")
+    }
+
     func testKeepsAnotherVideoWithTheSameName() async throws {
         let store = BackupStore(folder: disk)
         try await store.backUp(try video("Beach.mp4", 7))

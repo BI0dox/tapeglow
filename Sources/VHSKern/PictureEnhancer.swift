@@ -27,9 +27,10 @@ public enum EnhancementStrength: String, CaseIterable, Identifiable, Sendable {
         var contrast: Double
     }
 
-    var parameters: Parameters? {
+    var parameters: Parameters {
         switch self {
-        case .off: nil
+        case .off:
+            Parameters(lumaNoise: 0, chromaNoise: 0, blend: 1, sharpness: 0, edgeLimit: 0, saturation: 1, contrast: 0)
         case .gentle:
             Parameters(lumaNoise: 6, chromaNoise: 9, blend: 0.45, sharpness: 0.3, edgeLimit: 6, saturation: 1.06, contrast: 0.6)
         case .strong:
@@ -56,7 +57,8 @@ public struct ToneRange: Equatable, Sendable {
 public final class PictureEnhancer {
     private let parameters: EnhancementStrength.Parameters
     private let lumaTable: [UInt8]
-    private let chromaTable: [UInt8]
+    private let blueTable: [UInt8]
+    private let redTable: [UInt8]
     private let lumaBlend: [Int32]
     private let chromaBlend: [Int32]
     /// Beruhigtes voriges Bild mit vier Nachkommabits, damit kleine Unterschiede nicht verloren gehen.
@@ -64,8 +66,10 @@ public final class PictureEnhancer {
     private var rowBytes = 0
     private var height = 0
 
-    public init?(strength: EnhancementStrength, tones: ToneRange) {
-        guard let parameters = strength.parameters else { return nil }
+    /// nil if there is nothing to change.
+    public init?(strength: EnhancementStrength, tones: ToneRange, adjustments: PictureAdjustments = .neutral) {
+        guard strength != .off || adjustments != .neutral else { return nil }
+        let parameters = strength.parameters
         self.parameters = parameters
 
         // Nur kleine Korrekturen, damit dunkle Szenen dunkel und das Bild nach VHS aussieht.
@@ -74,11 +78,16 @@ public final class PictureEnhancer {
         lumaTable = (0..<256).map { value in
             let full = (Double(value) - 16) * 255 / 219
             let stretched = (full - black) * 255 / (white - black)
-            return UInt8(min(254, max(1, (stretched * 219 / 255 + 16).rounded())))
+            return UInt8(min(254, max(1, (adjustments.brightened(stretched) * 219 / 255 + 16).rounded())))
         }
-        chromaTable = (0..<256).map { value in
-            UInt8(min(240, max(16, (128 + Double(value - 128) * parameters.saturation).rounded())))
+        let saturation = parameters.saturation * adjustments.saturationFactor
+        func chromaTable(shift: Double) -> [UInt8] {
+            (0..<256).map { value in
+                UInt8(min(240, max(16, (128 + Double(value - 128) * saturation + shift).rounded())))
+            }
         }
+        blueTable = chromaTable(shift: adjustments.blueShift)
+        redTable = chromaTable(shift: adjustments.redShift)
         lumaBlend = Self.blendTable(noise: parameters.lumaNoise, minimum: parameters.blend)
         chromaBlend = Self.blendTable(noise: parameters.chromaNoise, minimum: parameters.blend)
     }
@@ -87,7 +96,7 @@ public final class PictureEnhancer {
     private static func blendTable(noise: Int, minimum: Double) -> [Int32] {
         (0..<512).map { index in
             let difference = abs(index - 256)
-            let motion = min(1, max(0, Double(difference - noise) / Double(noise * 2)))
+            let motion = noise == 0 ? 1 : min(1, max(0, Double(difference - noise) / Double(noise * 2)))
             return Int32(((minimum + (1 - minimum) * motion) * 256).rounded())
         }
     }
@@ -123,7 +132,8 @@ public final class PictureEnhancer {
         lumaBlend.withUnsafeBufferPointer { lumaBlend in
         chromaBlend.withUnsafeBufferPointer { chromaBlend in
         lumaTable.withUnsafeBufferPointer { lumaTable in
-        chromaTable.withUnsafeBufferPointer { chromaTable in
+        blueTable.withUnsafeBufferPointer { blueTable in
+        redTable.withUnsafeBufferPointer { redTable in
             for y in 0..<lines {
                 let input = sourceBase.advanced(by: y * sourceStride).assumingMemoryBound(to: UInt8.self)
                 let output = targetBase.advanced(by: y * targetStride).assumingMemoryBound(to: UInt8.self)
@@ -143,7 +153,9 @@ public final class PictureEnhancer {
 
                 var x = 0
                 while x < bytes {
-                    output[x] = chromaTable[min(255, (Int(memory[x]) + 8) >> 4)]
+                    // The bytes are blue, brightness, red, brightness.
+                    let chroma = min(255, (Int(memory[x]) + 8) >> 4)
+                    output[x] = x & 3 == 0 ? blueTable[chroma] : redTable[chroma]
                     let position = x + 1
                     let center = Int32(memory[position])
                     var value = center
@@ -157,7 +169,7 @@ public final class PictureEnhancer {
                     x += 2
                 }
             }
-        }}}}}
+        }}}}}}
         CVBufferPropagateAttachments(source, target)
     }
 }

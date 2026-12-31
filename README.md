@@ -23,6 +23,9 @@ It can also gently refresh the picture, sort your recordings into a small archiv
 - **Tells you when something went wrong.** If frames or sound were lost during a recording, you find out right away.
 - **Refreshes the picture, keeps the charm.** Calms noise and brings back some contrast, color and sharpness. You compare before and after, and choose how strong it should be.
 - **Tidies up.** Cuts the empty start and end, splits a tape into separate films, and raises quiet sound.
+- **Cuts.** Leave out the parts you do not need, or save a single scene as its own film.
+- **Corrects colors.** Sliders for brightness, color and color casts, if a tape has turned blue or green over the years.
+- **Opens videos you already have.** Add MP4, MOV or M4V files to refresh, cut and sort them too.
 - **Remembers the details.** Title, date, people, notes and a photo of the sleeve. Search finds any of the text.
 - **Reads the date in the picture.** Many camcorders wrote it there. Tapeglow suggests it as the recording date.
 - **Finds chapters.** Marks where new scenes start, so you can jump to them, name them and add your own.

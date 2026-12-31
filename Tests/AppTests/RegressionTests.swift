@@ -74,6 +74,83 @@ final class RegressionTests: XCTestCase {
         XCTAssertEqual(library.omitted, [])
     }
 
+    func testCutsByHand() async throws {
+        let library = model().library
+        let url = folder.appendingPathComponent("Tape.mp4")
+        try await record(url, seconds: 12)
+        library.refresh(folder: folder, recording: nil)
+        try await wait { library.durations.count == 1 }
+        let recording = try XCTUnwrap(library.selected)
+        library.setChapters([Chapter(time: 0, title: "Sea/Beach"), Chapter(time: 6)], of: recording)
+        XCTAssertEqual(library.scenes(of: recording).map(\.title), ["Sea/Beach", "Chapter 2"])
+
+        library.cutOut(2...4, of: recording)
+        XCTAssertTrue(library.isCut)
+        XCTAssertEqual(library.films.map(\.count), [2])
+        library.enhancesCut = false
+        library.exportCut()
+        try await wait { !library.isExporting }
+        let cut = try await length(library.results.first)
+        XCTAssertEqual(library.results.first?.lastPathComponent, "Tape – cut.mp4")
+        XCTAssertEqual(cut, 10, accuracy: 0.3)
+
+        library.export(try XCTUnwrap(library.scenes(of: recording).first))
+        try await wait { !library.isExporting }
+        let scene = try await length(library.results.first)
+        XCTAssertEqual(library.results.first?.lastPathComponent, "Tape – Sea-Beach.mp4")
+        XCTAssertEqual(scene, 4, accuracy: 0.3)
+
+        // The cuts are still there the next time.
+        let again = model().library
+        again.refresh(folder: folder, recording: nil)
+        again.selection = again.recordings.first { $0.name == "Tape" }?.url
+        try await wait { again.durations.count == 3 }
+        XCTAssertTrue(again.isCut)
+        library.setCuts([], of: recording)
+        XCTAssertFalse(library.isCut)
+    }
+
+    func testCorrectionsBelongToOneRecording() async throws {
+        let library = model().library
+        for name in ["A", "B"] { try await record(folder.appendingPathComponent("\(name).mp4"), seconds: 2) }
+        library.refresh(folder: folder, recording: nil)
+        let a = try XCTUnwrap(library.recordings.first { $0.name == "A" })
+        library.selection = a.url
+        library.setAdjustments(PictureAdjustments(warmth: 0.5))
+        library.selection = library.recordings.first { $0.name == "B" }?.url
+        XCTAssertEqual(library.adjustments, .neutral)
+        try await wait { library.info(for: a).adjustments != nil }
+        library.selection = a.url
+        XCTAssertEqual(library.adjustments.warmth, 0.5)
+    }
+
+    func testAddsVideos() async throws {
+        let outside = folder.appendingPathComponent("Old", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let video = outside.appendingPathComponent("Wedding.mp4")
+        try await record(video, seconds: 3)
+        let broken = outside.appendingPathComponent("Broken.mov")
+        try Data(count: 5_000).write(to: broken)
+        let text = outside.appendingPathComponent("Letter.txt")
+        try Data(count: 10).write(to: text)
+
+        let model = model()
+        model.addVideos([video, broken, text])
+        XCTAssertFalse(model.canRecord)
+        try await wait { !model.library.isBusy }
+        XCTAssertEqual(model.library.recordings.map(\.name), ["Wedding"])
+        XCTAssertEqual(model.library.selected?.name, "Wedding")
+        XCTAssertEqual(model.page, .library)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: video.path))
+        let problem = try XCTUnwrap(model.notice?.text)
+        XCTAssertTrue(problem.contains("Broken.mov") && problem.contains("Letter.txt"))
+
+        // The same video a second time does not make a second copy.
+        model.addVideos([video])
+        try await wait { !model.library.isBusy }
+        XCTAssertEqual(model.library.recordings.count, 1)
+    }
+
     func testLossSummary() {
         XCTAssertNil(CaptureEngine.Losses(frames: 2, audioSeconds: 0.02).summary)
         XCTAssertEqual(

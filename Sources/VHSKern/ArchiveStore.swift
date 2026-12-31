@@ -75,11 +75,14 @@ public struct ArchiveStore: Sendable {
     }
 
     /// Überträgt Angaben und Foto auf eine neu erstellte Kopie.
-    /// - Parameter range: Part of the original that the copy contains; its chapters move along.
-    public func copy(from video: URL, to copy: URL, titleSuffix: String, range: ClosedRange<Double>? = nil) throws {
+    /// - Parameter parts: What the copy contains of the original; the chapters move along.
+    public func copy(from video: URL, to copy: URL, titleSuffix: String, parts: [ClosedRange<Double>]? = nil) throws {
         if var info = info(for: video) {
             if !info.title.isEmpty { info.title += " – \(titleSuffix)" }
-            if let range { info.chapters = info.chapters.map { Chapter.moved($0, into: range) } }
+            if let parts { info.chapters = info.chapters.map { Chapter.moved($0, into: parts) } }
+            // Both belong to the original and are already part of the copy.
+            info.cuts = nil
+            info.adjustments = nil
             try save(info, for: copy)
         }
         let cover = coverURL(video)

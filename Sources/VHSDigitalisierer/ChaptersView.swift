@@ -6,23 +6,61 @@ import VHSKern
 final class ChapterPlayer: ObservableObject {
     let player = AVPlayer()
     @Published private(set) var time = 0.0
+    @Published private(set) var images: [Double: CGImage] = [:]
+    /// Parts that playing jumps over. Moving there by hand still shows them.
+    var cuts: [Cut] = []
     private var observer: Any?
 
-    func open(_ url: URL) {
+    /// - Parameter interval: Seconds between two updates of `time`.
+    func open(_ url: URL, interval: Double = 0.5) {
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
         time = 0
         guard observer == nil else { return }
         observer = player.addPeriodicTimeObserver(
-            forInterval: CMTime(value: 1, timescale: 2), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated { self?.time = time.seconds }
+            forInterval: CMTime(seconds: interval, preferredTimescale: 600), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated { self?.moved(to: time.seconds) }
         }
     }
 
-    func jump(to seconds: Double) {
+    private func moved(to seconds: Double) {
+        guard seconds.isFinite else { return }
+        let before = time
+        time = seconds
+        guard player.rate > 0, seconds - before < 1,
+              let cut = cuts.first(where: { before < $0.start && seconds >= $0.start && seconds < $0.end }) else { return }
+        if let end = player.currentItem?.duration.seconds, cut.end >= end - 0.1 { return player.pause() }
+        seek(to: cut.end)
+    }
+
+    func seek(to seconds: Double) {
         time = seconds
         player.seek(
             to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    func jump(to seconds: Double) {
+        seek(to: seconds)
         player.play()
+    }
+
+    /// Moves by single frames, to find the exact place for a cut.
+    func step(by frames: Int) {
+        player.pause()
+        player.currentItem?.step(byCount: frames)
+        let now = player.currentTime().seconds
+        if now.isFinite { time = now }
+    }
+
+    func loadImages(of url: URL, at times: [Double]) async {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.maximumSize = CGSize(width: 160, height: 120)
+        generator.appliesPreferredTrackTransform = true
+        for time in times where images[time] == nil {
+            // A moment later, because the first frame after a cut is often distorted.
+            let image = try? await generator.image(at: CMTime(seconds: time + 0.5, preferredTimescale: 600)).image
+            guard !Task.isCancelled else { return }
+            if let image { images[time] = image }
+        }
     }
 
     func close() {
@@ -34,7 +72,7 @@ final class ChapterPlayer: ObservableObject {
 }
 
 /// AppKit's player, because SwiftUI's own brings a second framework along just for this.
-private struct PlayerView: NSViewRepresentable {
+struct PlayerView: NSViewRepresentable {
     let player: AVPlayer
 
     func makeNSView(context: Context) -> AVPlayerView {
@@ -47,12 +85,28 @@ private struct PlayerView: NSViewRepresentable {
     func updateNSView(_ view: AVPlayerView, context: Context) {}
 }
 
+struct ScenePicture: View {
+    let image: CGImage?
+    let isCurrent: Bool
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if let image { Image(decorative: image, scale: 1).resizable().scaledToFit() }
+        }
+        .frame(width: 72, height: 54)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.tint, lineWidth: isCurrent ? 2 : 0)
+        }
+    }
+}
+
 struct ChaptersView: View {
     @ObservedObject var library: LibraryModel
     let recording: Recording
     let isRecording: Bool
     @StateObject private var playback = ChapterPlayer()
-    @State private var images: [Double: CGImage] = [:]
     @State private var asksBeforeSearch = false
 
     var body: some View {
@@ -71,7 +125,7 @@ struct ChaptersView: View {
             .task(id: "\(isRecording)\(library.info(for: recording).chapters == nil)") {
                 if !isRecording, library.info(for: recording).chapters == nil { library.analyze() }
             }
-            .task(id: chapters.map(\.time)) { await loadImages() }
+            .task(id: chapters.map(\.time)) { await playback.loadImages(of: recording.url, at: chapters.map(\.time)) }
             // A player, pictures and text fields of its own for each recording.
             .id(recording)
     }
@@ -85,7 +139,9 @@ struct ChaptersView: View {
         List {
             ForEach(Array(chapters.enumerated()), id: \.element.time) { index, chapter in
                 HStack(spacing: 10) {
-                    Button { playback.jump(to: chapter.time) } label: { picture(chapter) }
+                    Button { playback.jump(to: chapter.time) } label: {
+                        ScenePicture(image: playback.images[chapter.time], isCurrent: chapter.time == current)
+                    }
                         .buttonStyle(.plain)
                         .help("Play from here")
                         .accessibilityLabel("Play from here")
@@ -113,19 +169,6 @@ struct ChaptersView: View {
                 Text(isRecording ? String(localized: "Chapters are found once the recording is finished.") : library.message ?? String(localized: "No chapters"))
                     .foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
             }
-        }
-    }
-
-    private func picture(_ chapter: Chapter) -> some View {
-        ZStack {
-            Color.black
-            if let image = images[chapter.time] { Image(decorative: image, scale: 1).resizable().scaledToFit() }
-        }
-        .frame(width: 72, height: 54)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(.tint, lineWidth: chapter.time == current ? 2 : 0)
         }
     }
 
@@ -162,17 +205,5 @@ struct ChaptersView: View {
         let time = playback.player.currentTime().seconds
         guard time.isFinite, !chapters.contains(where: { abs($0.time - time) < 1 }) else { return }
         library.setChapters(chapters + [Chapter(time: time)], of: recording)
-    }
-
-    private func loadImages() async {
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: recording.url))
-        generator.maximumSize = CGSize(width: 160, height: 120)
-        for chapter in chapters where images[chapter.time] == nil {
-            // A moment later, because the first frame after a cut is often distorted.
-            let time = CMTime(seconds: chapter.time + 0.5, preferredTimescale: 600)
-            let image = try? await generator.image(at: time).image
-            guard !Task.isCancelled else { return }
-            if let image { images[chapter.time] = image }
-        }
     }
 }

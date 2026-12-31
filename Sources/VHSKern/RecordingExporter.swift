@@ -4,6 +4,7 @@ import CoreImage
 public struct ExportOptions: Sendable {
     public var strength: EnhancementStrength
     public var tones: ToneRange
+    public var adjustments: PictureAdjustments
     public var gain: Float
     /// Kleine Datei mit quadratischen Pixeln, die Handys und Messenger sicher abspielen.
     public var isCompact: Bool
@@ -19,7 +20,8 @@ public struct ExportOptions: Sendable {
     }
 
     public init(
-        strength: EnhancementStrength = .off, tones: ToneRange = .full, gain: Float = 1, isCompact: Bool = false,
+        strength: EnhancementStrength = .off, tones: ToneRange = .full, adjustments: PictureAdjustments = .neutral,
+        gain: Float = 1, isCompact: Bool = false,
         title: String? = nil, date: Date? = nil
     ) {
         self.isCompact = isCompact
@@ -27,6 +29,7 @@ public struct ExportOptions: Sendable {
         self.date = date
         self.strength = strength
         self.tones = tones
+        self.adjustments = adjustments
         self.gain = gain
     }
 }
@@ -43,17 +46,42 @@ public enum RecordingExporter {
         _ source: URL, range: ClosedRange<Double>, options: ExportOptions, to target: URL,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
+        try await export(source, parts: [range], options: options, to: target, progress: progress)
+    }
+
+    /// Joins several parts (seconds) into one new file.
+    public static func export(
+        _ source: URL, parts: [ClosedRange<Double>], options: ExportOptions, to target: URL,
+        progress: @escaping @Sendable (Double) -> Void = { _ in }
+    ) async throws {
         guard !FileManager.default.fileExists(atPath: target.path) else { throw CocoaError(.fileWriteFileExists) }
-        let asset = AVURLAsset(url: source)
-        guard let video = try await asset.loadTracks(withMediaType: .video).first,
-              let format = try await video.load(.formatDescriptions).first else { throw RecordingError.noPicture }
+        let original = AVURLAsset(url: source)
+        guard let first = parts.first, let picture = try await original.loadTracks(withMediaType: .video).first,
+              let format = try await picture.load(.formatDescriptions).first else { throw RecordingError.noPicture }
+        let bitRate = try await picture.load(.estimatedDataRate)
+        let frameRate = try await picture.load(.nominalFrameRate)
+        let transform = try await picture.load(.preferredTransform)
+
+        var asset: AVAsset = original
+        var range = first
+        if parts.count > 1 {
+            let joined = AVMutableComposition()
+            var end = CMTime.zero
+            for part in parts {
+                let start = CMTime(seconds: part.lowerBound, preferredTimescale: 600)
+                let length = CMTimeSubtract(CMTime(seconds: part.upperBound, preferredTimescale: 600), start)
+                try await joined.insertTimeRange(CMTimeRange(start: start, duration: length), of: original, at: end)
+                end = CMTimeAdd(end, length)
+            }
+            asset = joined
+            range = 0...end.seconds
+        }
+        guard let video = try await asset.loadTracks(withMediaType: .video).first else { throw RecordingError.noPicture }
         let audio = try await asset.loadTracks(withMediaType: .audio).first
-        let bitRate = try await video.load(.estimatedDataRate)
-        let frameRate = try await video.load(.nominalFrameRate)
 
         let job = try Job(
             asset: asset, video: video, audio: audio, format: format, bitRate: bitRate, frameRate: frameRate,
-            range: range, options: options, target: target, progress: progress)
+            transform: transform, range: range, options: options, target: target, progress: progress)
         do {
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -75,7 +103,8 @@ public enum RecordingExporter {
 
     /// Bild an der Stelle `time` vor und nach der Verbesserung.
     public static func comparison(
-        _ source: URL, at time: Double, strength: EnhancementStrength, tones: ToneRange
+        _ source: URL, at time: Double, strength: EnhancementStrength, tones: ToneRange,
+        adjustments: PictureAdjustments = .neutral
     ) async throws -> (before: CGImage, after: CGImage)? {
         let asset = AVURLAsset(url: source)
         guard let video = try await asset.loadTracks(withMediaType: .video).first,
@@ -89,7 +118,7 @@ public enum RecordingExporter {
         reader.add(output)
         guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadCorruptFile) }
 
-        let enhancer = PictureEnhancer(strength: strength, tones: tones)
+        let enhancer = PictureEnhancer(strength: strength, tones: tones, adjustments: adjustments)
         var last: CVPixelBuffer?
         var enhanced: CVPixelBuffer?
         while let sample = output.copyNextSampleBuffer() {
@@ -105,10 +134,15 @@ public enum RecordingExporter {
         guard let last, let enhanced else { return nil }
 
         let pixel = pixelAspect(format)
+        // Core Image counts lines from the bottom, video from the top.
+        let flip = CGAffineTransform(scaleX: 1, y: -1)
+        let transform = try await video.load(.preferredTransform)
+        let upright = flip.concatenating(transform).concatenating(flip)
         let context = CIContext()
         func render(_ buffer: CVPixelBuffer) -> CGImage? {
             let image = CIImage(cvPixelBuffer: buffer)
                 .transformed(by: CGAffineTransform(scaleX: CGFloat(pixel.horizontal) / CGFloat(pixel.vertical), y: 1))
+                .transformed(by: upright)
             return context.createCGImage(image, from: image.extent.integral)
         }
         guard let before = render(last), let after = render(enhancer == nil ? last : enhanced) else { return nil }
@@ -157,7 +191,7 @@ public enum RecordingExporter {
 
         init(
             asset: AVAsset, video: AVAssetTrack, audio: AVAssetTrack?, format: CMFormatDescription, bitRate: Float,
-            frameRate: Float, range: ClosedRange<Double>, options: ExportOptions, target: URL,
+            frameRate: Float, transform: CGAffineTransform, range: ClosedRange<Double>, options: ExportOptions, target: URL,
             progress: @escaping @Sendable (Double) -> Void
         ) throws {
             self.range = CMTimeRange(
@@ -165,7 +199,8 @@ public enum RecordingExporter {
                 end: CMTime(seconds: range.upperBound, preferredTimescale: 600))
             self.progress = progress
             gain = options.gain
-            enhancer = PictureEnhancer(strength: options.strength, tones: options.tones)
+            enhancer = PictureEnhancer(
+                strength: options.strength, tones: options.tones, adjustments: options.adjustments)
 
             reader = try AVAssetReader(asset: asset)
             reader.timeRange = self.range
@@ -180,7 +215,9 @@ public enum RecordingExporter {
             var pixel = RecordingExporter.pixelAspect(format)
             var width = Int(size.width)
             var height = Int(size.height)
-            var rate = max(3_000_000, Int(bitRate))
+            // Copies of barely compressed videos would otherwise be just as huge.
+            let limit = 20_000_000 * max(1, Double(width * height) / Double(720 * 576))
+            var rate = max(3_000_000, Int(min(Double(bitRate), limit)))
             if options.isCompact {
                 let scale = min(1, 720 / Double(height))
                 width = Int((Double(width * pixel.horizontal) / Double(pixel.vertical) * scale / 2).rounded()) * 2
@@ -206,6 +243,8 @@ public enum RecordingExporter {
                 AVVideoCompressionPropertiesKey: compression,
             ])
             videoInput.expectsMediaDataInRealTime = false
+            // Videos from phones are often stored lying on their side.
+            videoInput.transform = transform
             var attributes = RecordingExporter.pixelFormat
             attributes[kCVPixelBufferWidthKey as String] = Int(size.width)
             attributes[kCVPixelBufferHeightKey as String] = Int(size.height)

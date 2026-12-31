@@ -12,6 +12,7 @@ struct DetailView: View {
             switch library.page {
             case .info: InfoView(library: library, recording: recording, isRecording: isRecording)
             case .chapters: ChaptersView(library: library, recording: recording, isRecording: isRecording)
+            case .cut: CutView(library: library, recording: recording, isRecording: isRecording)
             case .enhance: EnhanceView(library: library, recording: recording, isRecording: isRecording)
             case .share: ShareView(library: library, recording: recording, isRecording: isRecording)
             }
@@ -24,6 +25,7 @@ struct DetailView: View {
                 Picker("Section", selection: $library.page) {
                     Text("Info").tag(LibraryModel.Page.info)
                     Text("Chapters").tag(LibraryModel.Page.chapters)
+                    Text("Cut").tag(LibraryModel.Page.cut)
                     Text("Enhance").tag(LibraryModel.Page.enhance)
                     Text("Share").tag(LibraryModel.Page.share)
                 }
