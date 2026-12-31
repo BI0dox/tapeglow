@@ -57,8 +57,14 @@ final class ShelfTests: XCTestCase {
         self.window = window
         shown = model
         try await wait("the room appears") { model.shelf.isShown }
-        // Test machines draw only a few pictures per second. Additional steps keep the room moving in real time.
-        try await js(model, "setInterval(() => { for (let i = 0; i < 3; i++) library.parts.step(1 / 60) }, 25)")
+        // Test machines treat the window as hidden: nothing is drawn, and timers rarely fire. These steps keep the room moving in real time.
+        try await js(model, """
+            let last = performance.now();
+            setInterval(() => {
+                for (const now = performance.now(); last < now; last += 1000 / 60) library.parts.step(1 / 60);
+                library.parts.draw();
+            }, 25);
+            """)
     }
 
     private func wait(_ what: String, seconds: Double = 45, until condition: () async throws -> Bool) async throws {

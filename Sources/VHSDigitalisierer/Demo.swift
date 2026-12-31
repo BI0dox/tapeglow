@@ -133,28 +133,65 @@ enum Demo: String, CaseIterable {
         if model.showsShelves { await showShelves(model.shelf) }
         try? await Task.sleep(for: .seconds(1))
         if let path = environment["VHS_DEMO_FENSTER"] {
-            // The library is drawn by WebKit in a program of its own, so it only shows in pictures of the screen.
-            let frame = window.frame, height = window.screen?.frame.height ?? 0
-            let area = "-R\(Int(frame.minX)),\(Int(height - frame.maxY)),\(Int(frame.width)),\(Int(frame.height))"
-            let target = model.showsShelves ? area : "-l\((window.attachedSheet ?? window).windowNumber)"
+            var target = "-l\((window.attachedSheet ?? window).windowNumber)"
+            // Pictures of the screen show web pages only in part on test machines, so the page draws its own.
+            if model.showsShelves, let picture = await Self.picture(of: model.shelf) {
+                try? picture.write(to: URL(fileURLWithPath: path + ".png"))
+                target = "done"
+            }
             try? target.write(toFile: path, atomically: true, encoding: .utf8)
+            if model.showsShelves { await check(model.shelf, window) } // TEMPORARY
         }
+    }
+
+    // TEMPORARY
+    private func check(_ shelf: ShelfModel, _ window: NSWindow) async {
+        func report(_ what: String) async {
+            let state = try? await shelf.page?.callAsyncJavaScript("return JSON.stringify(library.state)", arguments: [:], in: nil, contentWorld: .page)
+            print("STATE", rawValue, what, window.frame, window.styleMask.contains(.fullScreen), state as Any)
+            for kind in [NSWindow.ButtonType.closeButton, .zoomButton] {
+                let button = window.standardWindowButton(kind)
+                var hidden: [Bool] = [], view: NSView? = button
+                while let next = view { hidden.append(next.isHidden || next.alphaValue < 0.5); view = next.superview }
+                print("BUTTON", button.map { $0.convert($0.bounds, to: nil) } as Any, hidden)
+            }
+            fflush(stdout)
+        }
+        await report("window")
+        guard self == .bibliothekFilm else { return }
+        for on in [true, false] {
+            _ = try? await shelf.page?.callAsyncJavaScript("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', bubbles: true }))", arguments: [:], in: nil, contentWorld: .page)
+            for _ in 0..<5 { try? await Task.sleep(for: .seconds(2)); await report("full \(on)") }
+        }
+    }
+
+    /// Canvases stay empty in snapshots, so images take their place.
+    private static func picture(of shelf: ShelfModel) async -> Data? {
+        _ = try? await shelf.page?.callAsyncJavaScript("""
+            library.parts.draw();
+            for (const canvas of document.querySelectorAll('canvas')) {
+                if (!canvas.offsetWidth) continue;
+                const image = new Image(), style = getComputedStyle(canvas);
+                image.src = canvas.toDataURL();
+                await image.decode();
+                Object.assign(image.style, {
+                    position: 'absolute', left: canvas.offsetLeft + 'px', top: canvas.offsetTop + 'px', zIndex: style.zIndex,
+                    width: canvas.offsetWidth + 'px', height: canvas.offsetHeight + 'px', transform: style.transform, transformOrigin: style.transformOrigin,
+                });
+                image.className = 'frozen';
+                canvas.after(image);
+            }
+            """, arguments: [:], in: nil, contentWorld: .page)
+        try? await Task.sleep(for: .milliseconds(500))
+        let image = try? await shelf.page?.takeSnapshot(configuration: nil)
+        _ = try? await shelf.page?.callAsyncJavaScript(
+            "document.querySelectorAll('.frozen').forEach(i => i.remove())", arguments: [:], in: nil, contentWorld: .page)
+        return image?.tiffRepresentation.flatMap(NSBitmapImageRep.init)?.representation(using: .png, properties: [:])
     }
 
     private func showShelves(_ shelf: ShelfModel) async {
         for _ in 0..<60 where !shelf.isShown { try? await Task.sleep(for: .milliseconds(500)) }
         try? await Task.sleep(for: .seconds(4))
-        // TEMPORARY
-        if let page = shelf.page {
-            for _ in 0..<3 {
-                let state = try? await page.callAsyncJavaScript("return JSON.stringify(library.state) + performance.now()", arguments: [:], in: nil, contentWorld: .page)
-                print("STATE", state as Any); fflush(stdout)
-                try? await Task.sleep(for: .seconds(2))
-            }
-            if let image = try? await page.takeSnapshot(configuration: nil), let data = image.tiffRepresentation {
-                try? NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/tmp/snap-\(rawValue).png"))
-            }
-        }
         let script: String
         switch self {
         case .bibliothekFilm: script = "library.parts.settings.auto = false; document.querySelectorAll('#list button')[6].click()"
