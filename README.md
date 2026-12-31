@@ -8,7 +8,7 @@ in the film, and share it with the family.
 
 [What it does](#what-it-does) · [What you need](#what-you-need) · [Install](#install) · [First tape](#record-your-first-tape) · [After recording](#after-recording) · [Questions](#questions)
 
-**[Download the latest version](https://github.com/Biodox13/tapeglow/releases/latest)** · Mac with Apple silicon · macOS 14 or later · English, German, French and Spanish
+**[Download the latest version](https://github.com/BI0dox/tapeglow/releases/latest)** · Mac with Apple silicon · macOS 14 or later · English, German, French and Spanish
 
 > [!NOTE]
 > Tapeglow is new. Picture and sound processing are tested with synthetic video and audio, but a test with a real
@@ -84,7 +84,7 @@ HEVC makes the files about a third smaller, but older devices may not play them.
 
 ## Install
 
-1. Download `Tapeglow.zip` from the [latest release](https://github.com/Biodox13/tapeglow/releases/latest) and unzip it.
+1. Download `Tapeglow.zip` from the [latest release](https://github.com/BI0dox/tapeglow/releases/latest) and unzip it.
 2. Drag Tapeglow into your *Applications* folder.
 3. Open it once. **macOS will show a warning**, see below.
 4. Allow access to the camera and microphone. macOS treats the grabber as both.
@@ -228,7 +228,7 @@ No, Tapeglow needs a Mac with Apple silicon (M1 or later).
 You need Xcode 26 or later.
 
 ```sh
-git clone https://github.com/Biodox13/tapeglow.git
+git clone https://github.com/BI0dox/tapeglow.git
 cd tapeglow
 scripts/build-app.sh --install
 ```
@@ -238,7 +238,7 @@ Run the tests with `swift test`. Recording and video processing are in `Sources/
 
 ## Help and license
 
-Found a problem, or have a grabber that works well? [Open an issue](https://github.com/Biodox13/tapeglow/issues) and
+Found a problem, or have a grabber that works well? [Open an issue](https://github.com/BI0dox/tapeglow/issues) and
 include your macOS version and grabber model.
 
 Tapeglow is released under the [MIT License](LICENSE).
