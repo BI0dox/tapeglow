@@ -2726,7 +2726,8 @@ function ownStep(t, dt) {
         p = player;
     v.muted = mute || !!v.quiet;
     if (p.mode == 'play') {
-        if (v.ended) {
+        // Playing on at the end would start the film again, and WebKit may report the end a moment late.
+        if (v.ended || (v.paused && v.currentTime > v.duration - 0.05)) {
             if (t.pos > 0 && !t.over) {
                 t.over = true;
                 p.mode = 'pause';
