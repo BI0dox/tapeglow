@@ -111,30 +111,10 @@ enum Demo: String, CaseIterable {
         NSApp.activate(ignoringOtherApps: true)
         Self.previewLayer(in: window.contentView?.layer)?.contents = Self.picture(faded: true)
         if environment["VHS_DEMO_PROBE"] != nil { await probe(model, window) }
-        if let spot = environment["VHS_DEMO_CLICK"].flatMap(Double.init) { await clickAdvanced(window, spot) }
         try? await Task.sleep(for: .seconds(1))
         if let path = environment["VHS_DEMO_FENSTER"] {
             try? "\((window.attachedSheet ?? window).windowNumber)".write(toFile: path, atomically: true, encoding: .utf8)
         }
-    }
-
-    private func clickAdvanced(_ window: NSWindow, _ fromRight: Double) async {
-        func scrolls(_ v: NSView) -> [NSScrollView] { ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(scrolls) }
-        try? await Task.sleep(for: .seconds(1))
-        let views = scrolls(window.contentView!.superview!)
-        guard let view = views.max(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }), let doc = view.documentView else { return print("CLICK no scroll view") }
-        func state(_ n: String) { print("CLICK \(n) document \(doc.frame.height) visible \(view.documentVisibleRect) movies \(FileManager.default.displayName(atPath: NSHomeDirectory() + "/Movies"))"); fflush(stdout) }
-        doc.scroll(NSPoint(x: 0, y: doc.isFlipped ? doc.frame.maxY : 0))
-        try? await Task.sleep(for: .seconds(1))
-        state("before")
-        let point = NSPoint(x: window.frame.width - fromRight, y: 31)
-        func event(_ type: NSEvent.EventType) -> NSEvent {
-            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!
-        }
-        NSApp.postEvent(event(.leftMouseDown), atStart: false)
-        NSApp.postEvent(event(.leftMouseUp), atStart: false)
-        try? await Task.sleep(for: .seconds(2))
-        state("after")
     }
 
     /// Runs every view through several window sizes. A layout that never settles crashes the app here.

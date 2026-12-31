@@ -6,7 +6,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 # Texts that nobody sees in the app, or that are the same in every language.
-IGNORED = {"A", "B", "C", "D", "old",
+IGNORED = {
     "Tapeglow", "AppleLanguages", "SUPublicEDKey", "English", "Deutsch", "16:9", "VHS-Archiv", "% (unlesbar)", "% (%).%", "% – %",
     "yyyy-MM-dd HH.mm", "Recording a VHS tape", "Creating an enhanced copy",
     "Copying recordings to the backup disk", "/Volumes",

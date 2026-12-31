@@ -344,9 +344,6 @@ struct SettingsPanel: View {
                 Toggle("After 5 minutes without picture and sound", isOn: $model.stopWhenIdle)
             }
             Section {
-                if ProcessInfo.processInfo.environment["VHS_TRIAL"] == "old" {
-                DisclosureGroup("Advanced", isExpanded: $showsAdvanced) { Text(verbatim: "A"); Text(verbatim: "B"); Text(verbatim: "C"); Text(verbatim: "D") }
-                } else {
                 // Not a DisclosureGroup: only its small arrow reacts to clicks, and at the end of the form
                 // its content opens below the visible area.
                 Button { showsAdvanced.toggle() } label: {
@@ -376,7 +373,6 @@ struct SettingsPanel: View {
                     }
                     Toggle("Fix sound from 96 kHz mono sticks", isOn: $model.stereoRepair)
                         .id(Self.lastRow)
-                }
                 }
             }
             .disabled(model.status.isRecording)
