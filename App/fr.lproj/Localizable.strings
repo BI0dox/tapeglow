@@ -245,7 +245,7 @@
 "Subtle" = "Discrète";
 "Swap fields if motion stutters" = "Inverser les trames si le mouvement saccade";
 "Tape" = "Cassette";
-"Tapeglow asks GitHub for a new version once a day. Nothing about you or your recordings is sent." = "Tapeglow demande une fois par jour à GitHub s’il existe une nouvelle version. Rien n’est transmis sur vous ni sur vos enregistrements.";
+"Tapeglow asks GitHub for a new version at every start and every three hours. Nothing about you or your recordings is sent." = "Tapeglow demande à GitHub, à chaque démarrage puis toutes les trois heures, s’il existe une nouvelle version. Rien n’est transmis sur vous ni sur vos enregistrements.";
 "Tapeglow is still busy" = "Tapeglow est encore occupé";
 "That didn’t work: %@" = "Cela n’a pas fonctionné : %@";
 "The app isn’t allowed to add anything to Photos. Allow it in System Settings under Privacy & Security → Photos." = "L’app n’est pas autorisée à ajouter des éléments à Photos. Autorisez-la dans Réglages Système sous Confidentialité et sécurité → Photos.";
