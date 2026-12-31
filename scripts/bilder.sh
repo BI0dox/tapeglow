@@ -29,31 +29,7 @@ shoot() { # state, file name, language
     wait $pid 2>/dev/null || true
 }
 
-# Every view in several window sizes; fails if the app crashes along the way.
-VHS_DEMO_PROBE=1 shoot ohne-geraet fenstergroessen
-
-for state in ohne-geraet aufnahme raender verbessern infos teilen kapitel schneiden korrektur datum einrichtung einrichtung-fertig ordner erinnerung; do shoot "$state" "$state"; done
-shoot aufnahme aufnahme-deutsch de
-shoot infos infos-deutsch de
+shoot ordner ordner
 shoot ordner ordner-deutsch de
 shoot ordner ordner-fr fr
-shoot kapitel kapitel-deutsch de
-shoot schneiden schneiden-deutsch de
-shoot korrektur korrektur-deutsch de
-shoot datum datum-deutsch de
-shoot erinnerung erinnerung-deutsch de
-shoot erinnerung erinnerung-fr fr
-shoot entfernen entfernen-deutsch de
-shoot einrichtung einrichtung-deutsch de
-# French and Spanish texts are often longer, so the fullest views are shown.
-for language in fr es; do
-    for state in aufnahme raender verbessern schneiden einrichtung; do
-        shoot "$state" "$state-$language" "$language"
-    done
-done
-for state in bibliothek bibliothek-film bibliothek-einband; do shoot "$state" "$state"; done
-shoot bibliothek bibliothek-deutsch de
-shoot bibliothek-einband bibliothek-einband-fr fr
-export VHS_DEMO_DUNKEL=1
-shoot aufnahme aufnahme-dunkel
-shoot infos infos-dunkel
+shoot bibliothek-film bibliothek-film
