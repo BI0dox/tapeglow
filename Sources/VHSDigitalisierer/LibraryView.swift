@@ -157,7 +157,7 @@ struct EnhanceView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
-        .background(.black, ignoresSafeAreaEdges: [.horizontal, .bottom])
+        .background(.black, ignoresSafeAreaEdges: .bottom)
         .environment(\.colorScheme, .dark)
         .inspector(isPresented: .constant(true)) {
             options.inspectorColumnWidth(min: 290, ideal: 320, max: 400)

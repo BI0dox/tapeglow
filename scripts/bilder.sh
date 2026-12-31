@@ -3,6 +3,11 @@
 # Nur ein echtes Fenster zeigt Symbolleiste und Glas so, wie macOS sie zeichnet.
 set -euo pipefail
 target="$(mkdir -p "$1" && cd "$1" && pwd)"
+# With reduced transparency, as on the CI machines, a background shining through the sidebar stays hidden.
+if [[ -n "${CI:-}" ]]; then
+    defaults write com.apple.universalaccess reduceTransparency -bool false
+    killall cfprefsd universalaccessd 2>/dev/null || true
+fi
 cd "$(dirname "$0")/.."
 
 scripts/build-app.sh --demo
@@ -33,6 +38,12 @@ shoot schneiden schneiden-deutsch de
 shoot korrektur korrektur-deutsch de
 shoot datum datum-deutsch de
 shoot einrichtung einrichtung-deutsch de
+# French and Spanish texts are often longer, so the fullest views are shown.
+for language in fr es; do
+    for state in aufnahme raender verbessern schneiden einrichtung; do
+        shoot "$state" "$state-$language" "$language"
+    done
+done
 export VHS_DEMO_DUNKEL=1
 shoot aufnahme aufnahme-dunkel
 shoot infos infos-dunkel
