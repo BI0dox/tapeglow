@@ -1,5 +1,5 @@
 import AVFoundation
-import VHSKern
+@testable import VHSKern
 import XCTest
 @testable import VHSDigitalisierer
 
@@ -234,6 +234,7 @@ final class RegressionTests: XCTestCase {
             try writer.appendVideo(video(pictures[frame % 4], frame))
             if !skipsAudio(frame) { try writer.appendAudio(audio(frame, amplitude(frame))) }
             try await Task.sleep(for: .milliseconds(8))
+            try await writer.waitUntilReady()
         }
         try await writer.finish()
         return writer.lostAudioSeconds

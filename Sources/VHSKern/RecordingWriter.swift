@@ -18,6 +18,10 @@ public enum RecordingError: LocalizedError {
 public final class RecordingWriter {
     public let url: URL
     public private(set) var droppedFrames = 0
+    /// Whether the encoder takes another frame. A recording cannot wait for it, but the tests can.
+    var isReady: Bool {
+        writer.status != .writing || videoInput.isReadyForMoreMediaData && audioInput?.isReadyForMoreMediaData ?? true
+    }
     public private(set) var duration: Double = 0
 
     private let writer: AVAssetWriter
