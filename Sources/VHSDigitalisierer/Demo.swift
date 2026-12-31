@@ -8,7 +8,7 @@ import VHSKern
 @MainActor
 enum Demo: String, CaseIterable {
     case ohneGeraet = "ohne-geraet", aufnahme, raender, verbessern, infos, teilen
-    case kapitel, schneiden, korrektur, datum, einrichtung, einrichtungFertig = "einrichtung-fertig"
+    case kapitel, schneiden, korrektur, datum, einrichtung, vorschau, einrichtungFertig = "einrichtung-fertig"
 
     static let current = ProcessInfo.processInfo.environment["VHS_DEMO"].flatMap(Demo.init)
 
@@ -46,6 +46,11 @@ enum Demo: String, CaseIterable {
 
         switch self {
         case .ohneGeraet: break
+        case .vorschau:
+            try Self.writeMovie(to: first.url)
+            library.durations[first.url] = nil
+            library.thumbnails[first.url] = nil
+            library.refresh(folder: folder, recording: nil)
         case .einrichtung: model.showsSetup = true
         case .einrichtungFertig:
             model.videoDevices = [DeviceInfo(id: "v", name: "AV to USB2.0", isUSB: true)]
@@ -120,6 +125,17 @@ enum Demo: String, CaseIterable {
         window.center()
         NSApp.activate(ignoringOtherApps: true)
         Self.previewLayer(in: window.contentView?.layer)?.contents = Self.picture(faded: true)
+        if self == .vorschau {
+            try? await Task.sleep(for: .seconds(2))
+            let height = CGDisplayBounds(CGMainDisplayID()).height
+            for y in stride(from: 90.0, to: 175, by: 5) {
+                let point = CGPoint(x: window.frame.minX + 60, y: height - window.frame.maxY + y)
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?
+                    .post(tap: .cghidEventTap)
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+            try? await Task.sleep(for: .seconds(2))
+        }
         if environment["VHS_DEMO_PROBE"] != nil { await probe(model, window) }
         try? await Task.sleep(for: .seconds(1))
         if let path = environment["VHS_DEMO_FENSTER"] {
@@ -164,6 +180,46 @@ enum Demo: String, CaseIterable {
             if let found = previewLayer(in: child) { return found }
         }
         return nil
+    }
+
+    /// A minute long: black first, then a new color every ten seconds.
+    static func writeMovie(to url: URL) throws {
+        try? FileManager.default.removeItem(at: url)
+        let writer = try AVAssetWriter(url: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 640, AVVideoHeightKey: 480])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        writer.add(input)
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        let beach = picture(faded: false)
+        for frame in 0..<600 {
+            while !input.isReadyForMoreMediaData { usleep(1_000) }
+            var made: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 640, 480, kCVPixelFormatType_32ARGB, nil, &made)
+            let buffer = made!
+            CVPixelBufferLockBaseAddress(buffer, [])
+            let context = CGContext(
+                data: CVPixelBufferGetBaseAddress(buffer), width: 640, height: 480, bitsPerComponent: 8,
+                bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue)!
+            let all = CGRect(x: 0, y: 0, width: 640, height: 480)
+            context.setFillColor(gray: 0, alpha: 1)
+            context.fill(all)
+            if frame >= 150 {
+                context.draw(beach, in: all)
+                context.setFillColor(CGColor(red: frame / 100 % 2 == 0 ? 1 : 0, green: 0.2, blue: frame / 100 % 3 == 0 ? 1 : 0, alpha: 0.5))
+                context.fill(all)
+                context.setFillColor(gray: 1, alpha: 1)
+                context.fill(CGRect(x: frame * 6 % 600, y: 200, width: 80, height: 80))
+            }
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10))
+        }
+        input.markAsFinished()
+        let done = DispatchSemaphore(value: 0)
+        writer.finishWriting { done.signal() }
+        done.wait()
     }
 
     /// Gezeichneter Strand, wahlweise mit den flauen Farben einer alten Kassette.
