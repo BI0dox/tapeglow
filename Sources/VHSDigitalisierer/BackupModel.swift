@@ -114,6 +114,17 @@ final class BackupModel: ObservableObject {
         run()
     }
 
+    /// Whether a finished copy should be on the backup disk.
+    func hasCopy(of video: URL) -> Bool {
+        folder != nil && known.contains(video.path) && !pending.contains { $0.path == video.path }
+    }
+
+    /// The recording was removed, so nothing waits for the disk any more. A finished copy stays there.
+    func forget(_ video: URL) {
+        known.remove(video.path)
+        pending.removeAll { $0.path == video.path }
+    }
+
     /// Title, date or chapters have changed. Waits for a pause in typing.
     func detailsChanged(_ video: URL) {
         guard folder != nil, known.contains(video.path) else { return }

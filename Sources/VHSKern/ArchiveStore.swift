@@ -65,6 +65,15 @@ public struct ArchiveStore: Sendable {
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
     }
 
+    /// Moves a video with its details, photo and cover to the Trash.
+    public func trash(_ video: URL) throws {
+        // If this fails, for example on a disk without a Trash, everything stays together.
+        try FileManager.default.trashItem(at: video, resultingItemURL: nil)
+        for file in [infoURL(video), coverURL(video), designURL(video)] where FileManager.default.fileExists(atPath: file.path) {
+            try? FileManager.default.trashItem(at: file, resultingItemURL: nil)
+        }
+    }
+
     /// Copies details and photo unchanged to the folder of a backup copy.
     func mirror(_ video: URL, to copy: URL) throws {
         let target = ArchiveStore(folder: copy.deletingLastPathComponent())

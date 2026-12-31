@@ -352,3 +352,9 @@
 "30 seconds" = "30 segundos";
 "1 minute" = "1 minuto";
 "2 minutes" = "2 minutos";
+"Remove …" = "Eliminar…";
+"Remove “%@”?" = "¿Eliminar «%@»?";
+"Move to Trash" = "Trasladar a la papelera";
+"The video and its details will be moved to the Trash. You can put them back from there." = "El vídeo y sus datos se trasladarán a la papelera. Desde allí puedes devolverlos a su sitio.";
+"The video and its details will be moved to the Trash. You can put them back from there. The backup copy is kept." = "El vídeo y sus datos se trasladarán a la papelera. Desde allí puedes devolverlos a su sitio. La copia de seguridad se conserva.";
+"The recording could not be removed" = "No se ha podido eliminar la grabación";

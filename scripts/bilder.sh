@@ -41,6 +41,7 @@ shoot korrektur korrektur-deutsch de
 shoot datum datum-deutsch de
 shoot erinnerung erinnerung-deutsch de
 shoot erinnerung erinnerung-fr fr
+shoot entfernen entfernen-deutsch de
 shoot einrichtung einrichtung-deutsch de
 # French and Spanish texts are often longer, so the fullest views are shown.
 for language in fr es; do
