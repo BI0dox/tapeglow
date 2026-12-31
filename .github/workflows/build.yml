@@ -27,6 +27,13 @@ jobs:
         run: swift test
       - name: Take pictures
         run: scripts/bilder.sh build/bilder
+      - name: Show pictures
+        run: |
+          for file in build/bilder/*-fr.png build/bilder/*-es.png; do
+            name=$(basename "$file" .png)
+            sips -s format jpeg -s formatOptions 60 -Z 1300 "$file" --out "$name.jpg" >/dev/null
+            echo "BEGIN $name"; base64 -b 2000 -i "$name.jpg"; echo "END $name"
+          done
       - name: Check launch
         run: |
           open -n "build/Tapeglow.app"
