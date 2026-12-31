@@ -141,7 +141,6 @@ enum Demo: String, CaseIterable {
                 target = "done"
             }
             try? target.write(toFile: path, atomically: true, encoding: .utf8)
-            if model.showsShelves { await check(model.shelf, window) } // TEMPORARY
         }
     }
 
@@ -152,27 +151,6 @@ enum Demo: String, CaseIterable {
             return getContext.call(this, kind, kind === '2d' ? { ...options, willReadFrequently: true } : options);
         };
         """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
-
-    // TEMPORARY
-    private func check(_ shelf: ShelfModel, _ window: NSWindow) async {
-        func report(_ what: String) async {
-            let state = try? await shelf.page?.callAsyncJavaScript("return JSON.stringify(library.state)", arguments: [:], in: nil, contentWorld: .page)
-            print("STATE", rawValue, what, window.frame, window.styleMask.contains(.fullScreen), state as Any)
-            for kind in [NSWindow.ButtonType.closeButton, .zoomButton] {
-                let button = window.standardWindowButton(kind)
-                var hidden: [Bool] = [], view: NSView? = button
-                while let next = view { hidden.append(next.isHidden || next.alphaValue < 0.5); view = next.superview }
-                print("BUTTON", button.map { $0.convert($0.bounds, to: nil) } as Any, hidden)
-            }
-            fflush(stdout)
-        }
-        await report("window")
-        guard self == .bibliothekFilm else { return }
-        for on in [true, false] {
-            _ = try? await shelf.page?.callAsyncJavaScript("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', bubbles: true }))", arguments: [:], in: nil, contentWorld: .page)
-            for _ in 0..<5 { try? await Task.sleep(for: .seconds(2)); await report("full \(on)") }
-        }
-    }
 
     /// Canvases stay empty in snapshots, so images take their place.
     private static func picture(of shelf: ShelfModel) async -> Data? {

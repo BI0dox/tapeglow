@@ -25,7 +25,6 @@ shoot() { # state, file name, language
     # The library takes its picture itself.
     if [[ -s "$work/fenster.png" ]]; then mv "$work/fenster.png" "$target/$name.png"
     else screencapture -x -o "$(cat "$work/fenster")" "$target/$name.png"; fi
-    sleep "${VHS_DEMO_WAIT:-0}"
     kill $pid
     wait $pid 2>/dev/null || true
 }
