@@ -17,7 +17,7 @@
 "Add Chapter Here" = "Ajouter un chapitre ici";
 "Add to Photos" = "Ajouter à Photos";
 "Add videos you already have, such as MP4 or MOV files" = "Ajouter des vidéos existantes, par exemple des fichiers MP4 ou MOV";
-"Add Videos …" = "Ajouter des vidéos …";
+"Add Videos …" = "Ajouter des vidéos…";
 "Add" = "Ajouter";
 "Adding videos" = "Ajout des vidéos";
 "Adds a copy to Photos, dated %@." = "Ajoute une copie à Photos, datée du %@.";
@@ -40,7 +40,7 @@
 "Before and after comparison" = "Comparaison avant et après";
 "Before" = "Avant";
 "Beginning" = "Début";
-"Blue to orange" = "Du bleu à l’orange";
+"Blue to orange" = "Bleu à orange";
 "Boost quiet sound" = "Augmenter un son trop faible";
 "borders are cropped" = "les bords sont coupés";
 "Bottom" = "Bas";
@@ -55,7 +55,7 @@
 "Chapters" = "Chapitres";
 "Check for updates again once the recording or copy is finished." = "Recherchez de nouveau les mises à jour une fois l’enregistrement ou la copie terminés.";
 "Check for updates automatically" = "Rechercher automatiquement les mises à jour";
-"Check for Updates …" = "Rechercher les mises à jour …";
+"Check for Updates …" = "Rechercher les mises à jour…";
 "Check Now" = "Rechercher maintenant";
 "Check the cables between the VCR and the grabber, then press Play on the VCR." = "Vérifiez les câbles entre le magnétoscope et le boîtier, puis appuyez sur Lecture sur le magnétoscope.";
 "Check the picture" = "Vérifier l’image";
@@ -63,8 +63,8 @@
 "Checking the recording" = "Vérification de l’enregistrement";
 "Choose a folder on an external disk." = "Choisissez un dossier sur un disque externe.";
 "Choose a recording on the left." = "Choisissez un enregistrement à gauche.";
-"Choose Another Folder …" = "Choisir un autre dossier …";
-"Choose Disk …" = "Choisir un disque …";
+"Choose Another Folder …" = "Choisir un autre dossier…";
+"Choose Disk …" = "Choisir un disque…";
 "Choose Photo" = "Choisir une photo";
 "Choose videos to add to your recordings. The files stay where they are, Tapeglow works with a copy." = "Choisissez les vidéos à ajouter à vos enregistrements. Les fichiers restent à leur place, Tapeglow travaille avec une copie.";
 "Choose" = "Choisir";
@@ -111,7 +111,7 @@
 "Found: %@" = "Trouvé : %@";
 "frames lost: %lld" = "images perdues : %lld";
 "Get Help" = "Obtenir de l’aide";
-"Green to pink" = "Du vert au rose";
+"Green to pink" = "Vert à rose";
 "H.264 (plays everywhere)" = "H.264 (lisible partout)";
 "HEVC (smaller files)" = "HEVC (fichiers plus légers)";
 "Hide settings" = "Masquer les réglages";
@@ -139,7 +139,7 @@
 "Month" = "Mois";
 "My Recordings" = "Mes enregistrements";
 "Name" = "Nom";
-"New Recording" = "Nouvel enregistrement";
+"New Recording" = "Nouvelle capture";
 "No access to camera and microphone" = "Pas d’accès à la caméra ni au micro";
 "No black borders found" = "Aucun bord noir trouvé";
 "No chapters" = "Aucun chapitre";
@@ -209,7 +209,7 @@
 "Save this scene as its own film" = "Enregistrer cette scène comme film séparé";
 "Save to" = "Emplacement";
 "Scenes" = "Scènes";
-"Searching …" = "Recherche …";
+"Searching …" = "Recherche…";
 "Section" = "Section";
 "Seen in the picture at %@" = "Visible dans l’image à %@";
 "Set Up Tapeglow" = "Configurer Tapeglow";
@@ -218,7 +218,7 @@
 "Share Phone Version" = "Partager la version mobile";
 "Share" = "Partager";
 "Show in Finder" = "Afficher dans le Finder";
-"Show Last Recording in Finder" = "Afficher le dernier enregistrement dans le Finder";
+"Show Last Recording in Finder" = "Dernier enregistrement dans le Finder";
 "Show New Files" = "Afficher les nouveaux fichiers";
 "Show Recording Settings" = "Afficher les réglages d’enregistrement";
 "Show settings" = "Afficher les réglages";
@@ -284,7 +284,7 @@
 "This photo can’t be used: %@" = "Cette photo est inutilisable : %@";
 "This replaces the list, including the names you entered. The video is not changed." = "Cela remplace la liste, y compris les noms que vous avez saisis. La vidéo n’est pas modifiée.";
 "Title" = "Titre";
-"Title, year, person …" = "Titre, année, personne …";
+"Title, year, person …" = "Titre, année, personne…";
 "Top" = "Haut";
 "Try Again" = "Réessayer";
 "Try another place on the tape. Some old films have no sound." = "Essayez un autre endroit de la cassette. Certains vieux films n’ont pas de son.";

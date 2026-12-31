@@ -33,9 +33,9 @@ shoot schneiden schneiden-deutsch de
 shoot korrektur korrektur-deutsch de
 shoot datum datum-deutsch de
 shoot einrichtung einrichtung-deutsch de
-# French and Spanish texts are often longer, so every view is shown.
+# French and Spanish texts are often longer, so the fullest views are shown.
 for language in fr es; do
-    for state in ohne-geraet aufnahme raender verbessern infos teilen kapitel schneiden korrektur datum einrichtung einrichtung-fertig; do
+    for state in aufnahme raender verbessern schneiden einrichtung; do
         shoot "$state" "$state-$language" "$language"
     done
 done
