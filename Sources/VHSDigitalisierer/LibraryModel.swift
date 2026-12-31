@@ -76,6 +76,7 @@ final class LibraryModel: ObservableObject {
     /// Told about each change of details, such as title, photo or chapters.
     var onDetailsChange: (URL) -> Void = { _ in }
 
+    private var previewScenes: [Recording: [ClosedRange<Double>]] = [:]
     private let defaults: UserDefaults
     private var analysisTask: Task<Void, Never>?
     private var comparisonTask: Task<Void, Never>?
@@ -418,12 +419,28 @@ final class LibraryModel: ObservableObject {
                 guard let duration = try? await asset.load(.duration).seconds,
                       recordings.contains(recording) else { continue }
                 durations[url] = duration
-                let generator = AVAssetImageGenerator(asset: asset)
-                generator.maximumSize = CGSize(width: 160, height: 120)
-                generator.appliesPreferredTrackTransform = true
-                let time = CMTime(seconds: min(duration * 0.3, 120), preferredTimescale: 600)
-                if let image = try? await generator.image(at: time).image, recordings.contains(recording) { thumbnails[url] = image }
+                if let image = await PreviewScenes.still(of: asset, duration: duration), recordings.contains(recording) {
+                    thumbnails[url] = image
+                }
             }
+        }
+    }
+
+    /// Short scenes from the whole recording, without sound. The first time, finding them takes a moment.
+    func preview(of recording: Recording) async -> AVAsset? {
+        let asset = AVURLAsset(url: recording.url)
+        do {
+            let scenes: [ClosedRange<Double>]
+            if let known = previewScenes[recording] {
+                scenes = known
+            } else {
+                scenes = try await PreviewScenes.find(in: asset)
+                previewScenes[recording] = scenes
+            }
+            return try await PreviewScenes.movie(of: asset, scenes: scenes)
+        } catch {
+            // The still picture simply stays.
+            return nil
         }
     }
 

@@ -110,6 +110,30 @@ final class RegressionTests: XCTestCase {
         XCTAssertFalse(library.isCut)
     }
 
+    func testPreviewPlaysScenesOfRecording() async throws {
+        let library = model().library
+        try await record(folder.appendingPathComponent("Tape.mp4"), seconds: 20)
+        library.refresh(folder: folder, recording: nil)
+        try await wait { library.thumbnails.count == 1 }
+        let found = await library.preview(of: try XCTUnwrap(library.recordings.first))
+        let movie = try XCTUnwrap(found)
+        let duration = try await movie.load(.duration).seconds
+        XCTAssertEqual(duration, 15, accuracy: 0.1)
+
+        let view = HoverPreview.LoopView(movie: movie)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 80, height: 60), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.orderFrontRegardless()
+        defer { window.close() }
+        XCTAssertTrue(view.player.isMuted)
+        try await wait { view.player.currentTime().seconds > 1 }
+        XCTAssertTrue((view.layer as? AVPlayerLayer)?.isReadyForDisplay ?? false)
+        view.stop()
+        XCTAssertNil(view.player.currentItem)
+    }
+
     func testCorrectionsBelongToOneRecording() async throws {
         let library = model().library
         for name in ["A", "B"] { try await record(folder.appendingPathComponent("\(name).mp4"), seconds: 2) }
