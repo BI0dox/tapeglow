@@ -4,9 +4,9 @@
 
 Tapeglow is a free, open source Mac app that records VHS tapes through a USB video grabber and saves them as MP4 files.
 Then it helps you turn them into something you want to watch: refresh the picture, cut out what you do not need, note who is
-in the film, and share it with the family.
+in the film, share it with the family, and put it back on the shelf.
 
-[What it does](#what-it-does) · [What you need](#what-you-need) · [Install](#install) · [First tape](#record-your-first-tape) · [After recording](#after-recording) · [Questions](#questions)
+[The library](#the-vhs-library) · [What it does](#what-it-does) · [What you need](#what-you-need) · [Install](#install) · [First tape](#record-your-first-tape) · [After recording](#after-recording) · [Questions](#questions)
 
 **[Download the latest version](https://github.com/BI0dox/tapeglow/releases/latest)** · Mac with Apple silicon · macOS 14 or later · English, German, French and Spanish
 
@@ -14,12 +14,35 @@ in the film, and share it with the family.
 > Tapeglow is new. Picture and sound processing are tested with synthetic video and audio, but a test with a real
 > grabber and VCR is still pending. Make a short trial recording before you digitize a whole tape.
 
+## The VHS library
+
+Most converters stop at the file. But part of the fun was always the shelf: running a finger along the spines, pulling out
+a tape, hearing the recorder swallow it. Tapeglow gives you that back.
+
+<p align="center">
+  <img src="docs/screenshot-library.png" alt="A shelf full of tapes next to a video recorder and a small tube television" width="820"><br>
+  <sub>Shown with sample tapes. Your shelf starts empty and fills with your own recordings.</sub>
+</p>
+
+- **Every recording becomes a tape on the shelf.** Drag one off with the mouse. It swings, it has weight, and if you let go, it drops.
+- **Push it into the recorder,** and your film starts on the small tube television.
+- **Lean in.** The room slowly zooms to a full screen that is curved like an old 4:3 tube. You decide how much, or switch the zoom off.
+- **Design the covers** with your own pictures, lettering and a pen, down to the scribble on the spine.
+- **Room for the whole collection.** Add shelves, put a name on each one and turn them like a carousel.
+
+<p align="center">
+  <img src="docs/screenshot-cover.png" alt="Designing the cover of a tape" width="820">
+</p>
+
+The library shows the same recordings as the rest of the app and only ever reads them. If you just want to record and cut,
+you never have to open it.
+
+## What it does
+
 <p align="center">
   <img src="docs/screenshot-enhance.png" alt="A recording in Tapeglow, before and after refreshing the picture" width="820"><br>
   <sub>Refreshing the picture, shown with a drawn sample</sub>
 </p>
-
-## What it does
 
 **Record**
 
@@ -42,7 +65,7 @@ in the film, and share it with the family.
 - **Preview in the list.** Rest the pointer on a recording, and short scenes from the whole film play without sound.
 - **Date from the picture.** Many camcorders wrote the date into the film. Tapeglow reads it and suggests it to you.
 - **Chapters.** Tapeglow marks where new scenes start, so you can jump to them, name them and add your own.
-- **Videos you already have.** Add MP4, MOV or M4V files and use everything above with them, too.
+- **Videos you already have.** Add MP4, MOV or M4V files and use everything above with them, too. They get a place on the shelf as well.
 - **Share.** Make a smaller copy for phones and messengers, or add the film to Apple Photos under the date it was shot.
 
 Your original recording is never changed. Every improvement is a new copy.
@@ -178,7 +201,7 @@ default, and your original stays as it is.
 <details>
 <summary><b>Where are my files?</b></summary>
 
-In the folder you choose under *Save to*. Titles, notes, photos, chapters and cuts are kept next to the videos in a folder
+In the folder you choose under *Save to*. Titles, notes, photos, chapters, cuts, shelves and covers are kept next to the videos in a folder
 called `VHS-Archiv`. Do not rename the video files in Finder, or the app can no longer match them with their details.
 
 </details>
@@ -234,11 +257,12 @@ scripts/build-app.sh --install
 ```
 
 Run the tests with `swift test`. Recording and video processing are in `Sources/VHSKern`, the SwiftUI interface is in
-`Sources/VHSDigitalisierer`.
+`Sources/VHSDigitalisierer`, the library in `App/Library`.
 
 ## Help and license
 
 Found a problem, or have a grabber that works well? [Open an issue](https://github.com/BI0dox/tapeglow/issues) and
 include your macOS version and grabber model.
 
-Tapeglow is released under the [MIT License](LICENSE).
+Tapeglow is released under the [MIT License](LICENSE). It uses [Sparkle](https://sparkle-project.org) for updates, and
+[three.js](https://threejs.org) and [cannon-es](https://github.com/pmndrs/cannon-es) for the library.
