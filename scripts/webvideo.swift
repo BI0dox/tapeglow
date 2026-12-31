@@ -48,19 +48,31 @@ final class Handler: NSObject, WKURLSchemeHandler, WKScriptMessageHandler {
         if "\(message.body)" == "end" { exit(0) }
     }
 }
-let page = """
+let page = #"""
 <!DOCTYPE html><canvas id=c width=64 height=64></canvas><script>
 const say=x=>webkit.messageHandlers.log.postMessage(String(x));
 addEventListener('error',e=>say('error '+e.message));
 const wait=(v,n)=>new Promise((r,x)=>{v.addEventListener(n,r,{once:true});v.addEventListener('error',()=>x('media error '+v.error?.code+' '+v.error?.message),{once:true});setTimeout(()=>x('timeout '+n+' ready '+v.readyState),12000)});
 (async()=>{const gl=document.createElement('canvas').getContext('webgl2');say('webgl2 '+!!gl+' '+(gl&&gl.getParameter(gl.RENDERER)));
 let n=0,t0=performance.now();await new Promise(r=>{const f=()=>++n<60?requestAnimationFrame(f):r();f()});say('frames per second '+(60000/(performance.now()-t0)).toFixed(0));
-for(const name of ['h264','hevc'])for(const mode of ['muted','sound'])try{const v=document.createElement('video');v.crossOrigin='anonymous';v.muted=mode=='muted';v.playsInline=true;v.src='/'+name+'.mov';v.load();await wait(v,'loadeddata');await v.play();await new Promise(r=>setTimeout(r,1000));
-const g=document.getElementById('c').getContext('2d');const px=()=>{g.drawImage(v,0,0,64,64);return [...g.getImageData(32,32,1,1).data]};const a=px();const t=v.currentTime;v.currentTime=15;await wait(v,'seeked');const b=px();
-const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);say([name,mode,'duration',v.duration,'time',t,'pixel',a,'after seek',b,'gl error',gl.getError()].join(' '));v.pause();v.removeAttribute('src');v.load()}catch(e){say(name+' '+mode+' failed '+e)}
+const g=document.getElementById('c').getContext('2d',{willReadFrequently:true});
+const T=async(l,f)=>{try{say(l+': '+await f())}catch(e){say(l+' FAILED '+e+' line '+e.line)}};
+await T('plain 2d',()=>{g.fillStyle='#123456';g.fillRect(0,0,64,64);return [...g.getImageData(32,32,1,1).data]});
+const fb=gl.createFramebuffer(),tx=gl.createTexture();
+const glpx=v=>{gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);const e=gl.getError();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);const o=new Uint8Array(4);gl.readPixels(32,32,1,1,gl.RGBA,gl.UNSIGNED_BYTE,o);return [...o]+' err '+e};
+for(const name of ['h264','hevc'])for(const mode of ['muted','sound']){const v=document.createElement('video'),l=name+' '+mode;v.crossOrigin='anonymous';v.muted=mode=='muted';v.playsInline=true;v.src='/'+name+'.mov';
+await T(l+' load',async()=>{v.load();await wait(v,'loadeddata');return v.readyState+' '+v.videoWidth+'x'+v.videoHeight+' '+v.duration});
+await T(l+' play',async()=>{await v.play();await new Promise(r=>setTimeout(r,1200));return v.currentTime+' paused '+v.paused});
+await T(l+' webgl',()=>glpx(v));
+await T(l+' draw',()=>{g.drawImage(v,0,0,64,64);return 'ok'});
+await T(l+' read',()=>[...g.getImageData(32,32,1,1).data]);
+await T(l+' seek',async()=>{const w=wait(v,'seeked');v.currentTime=15;await w;return v.currentTime});
+await T(l+' webgl after',()=>glpx(v));
+await T(l+' bitmap',async()=>{const b=await createImageBitmap(v);return b.width});
+v.pause()}
 say('storage '+(()=>{try{localStorage.setItem('a','1');return localStorage.getItem('a')}catch(e){return e}})());say('end')})();
 </script>
-"""
+"""#
 setvbuf(stdout, nil, _IONBF, 0)
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
