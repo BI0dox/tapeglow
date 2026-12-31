@@ -41,6 +41,9 @@ final class ShelfModel: NSObject {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.add(self, name: "library")
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["CI"] != nil { configuration.userContentController.addUserScript(Self.readableCanvases) }
+        #endif
         let page = ShelfWebView(frame: .zero, configuration: configuration)
         page.shelf = self
         page.navigationDelegate = self
@@ -54,6 +57,16 @@ final class ShelfModel: NSObject {
         load()
         return page
     }
+
+    #if DEBUG
+    /// The graphics of test machines lose the content of accelerated canvases.
+    private static let readableCanvases = WKUserScript(source: """
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (kind, options) {
+            return getContext.call(this, kind, kind === '2d' ? { ...options, willReadFrequently: true } : options);
+        };
+        """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+    #endif
 
     private func load() {
         page?.load(URLRequest(url: LibraryFiles.start))

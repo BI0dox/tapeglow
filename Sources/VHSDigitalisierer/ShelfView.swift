@@ -9,7 +9,7 @@ struct ShelfView: View {
         ShelfPage(shelf: shelf)
             .ignoresSafeArea()
             .frame(minWidth: 800, minHeight: 520)
-            .toolbar(.hidden, for: .windowToolbar)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             .navigationTitle("VHS Library")
     }
 }

@@ -168,11 +168,23 @@ enum Demo: String, CaseIterable {
     /// Canvases stay empty in snapshots, so images take their place.
     private static func picture(of shelf: ShelfModel) async -> Data? {
         _ = try? await shelf.page?.callAsyncJavaScript("""
-            library.parts.draw();
             for (const canvas of document.querySelectorAll('canvas')) {
                 if (!canvas.offsetWidth) continue;
                 const image = new Image(), style = getComputedStyle(canvas);
-                image.src = canvas.toDataURL();
+                let source = canvas;
+                const gl = canvas.getContext('webgl2');
+                if (gl) {
+                    // Test machines only hand out what is read directly.
+                    library.parts.draw();
+                    const { width, height } = canvas, bytes = new Uint8Array(width * height * 4);
+                    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+                    source = Object.assign(document.createElement('canvas'), { width, height });
+                    const context = source.getContext('2d'), flipped = context.createImageData(width, height);
+                    for (let y = 0; y < height; y++)
+                        flipped.data.set(bytes.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4);
+                    context.putImageData(flipped, 0, 0);
+                }
+                image.src = source.toDataURL();
                 await image.decode();
                 Object.assign(image.style, {
                     position: 'absolute', left: canvas.offsetLeft + 'px', top: canvas.offsetTop + 'px', zIndex: style.zIndex,

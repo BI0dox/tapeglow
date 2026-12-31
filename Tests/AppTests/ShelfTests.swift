@@ -159,8 +159,10 @@ final class ShelfTests: XCTestCase {
                 try handle.write(contentsOf: data[position...])
                 return
             }
-            try XCTSkipIf(length < 8, "Unexpected structure")
-            position += length
+            // A length of 1 means that the real one follows in 64 bits.
+            let long = length == 1 ? data[position + 8..<position + 16].reduce(0) { $0 << 8 | Int($1) } : length
+            guard long >= 8 else { break }
+            position += long
         }
         XCTFail("No table of contents")
     }
