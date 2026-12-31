@@ -205,6 +205,38 @@ final class RegressionTests: XCTestCase {
         XCTAssertEqual(library.phoneVersion?.lastPathComponent, "A – for phone.mp4")
     }
 
+    func testMemoryFilm() async throws {
+        let library = model().library
+        try await record(folder.appendingPathComponent("Tape.mp4"), seconds: 64)
+        library.refresh(folder: folder, recording: nil)
+        try await wait { library.durations.count == 1 }
+        let recording = try XCTUnwrap(library.recordings.first)
+        library.setChapters([Chapter(time: 1, title: "Beach")], of: recording)
+        XCTAssertEqual(library.memoryLengths, [.short])
+        // The recording is too short for the usual minute, so the film becomes shorter.
+        XCTAssertEqual(library.memoryLength, .medium)
+        library.findMemoryScenes()
+        try await wait { library.memory != nil }
+        XCTAssertEqual(library.memory?.scenes.count, 7)
+        library.removeMemoryScene(try XCTUnwrap(library.memory?.scenes.first))
+        library.createMemoryFilm()
+        XCTAssertTrue(library.isExportingMemory)
+        try await wait { !library.isExporting }
+        XCTAssertNil(library.message)
+        XCTAssertFalse(library.isExportingMemory)
+        let film = try XCTUnwrap(library.memoryFilm)
+        XCTAssertEqual(film.lastPathComponent, "Tape – memory film.mp4")
+        let seconds = try await length(film)
+        XCTAssertEqual(seconds, 27.5, accuracy: 0.3)
+        let copy = try XCTUnwrap(library.recordings.first { $0.url.path == film.path })
+        XCTAssertEqual(library.info(for: copy).chapters?.map(\.title), ["Beach"])
+
+        library.findMemoryScenes()
+        library.cutOut(0...10, of: recording)
+        XCTAssertNil(library.memoryProgress)
+        XCTAssertEqual(library.memoryLengths, [])
+    }
+
     func testSoundAfterGap() async throws {
         // A beep at 8.0 s; pieces of sound are missing before it.
         let cases: [(lost: Double, skips: (Int) -> Bool)] = [

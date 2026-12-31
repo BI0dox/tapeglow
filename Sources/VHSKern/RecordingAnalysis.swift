@@ -192,7 +192,7 @@ public struct RecordingAnalysis: Sendable {
         Float(max(-160, 10 * log10(max(meanSquare, 1e-16))))
     }
 
-    private static func colorProfile(_ image: CGImage) -> [Float]? {
+    static func colorProfile(_ image: CGImage) -> [Float]? {
         let width = 48
         let height = 36
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
