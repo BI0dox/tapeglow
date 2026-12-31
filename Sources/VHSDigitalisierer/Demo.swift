@@ -156,6 +156,7 @@ enum Demo: String, CaseIterable {
 
     /// The graphics of test machines lose the content of accelerated canvases.
     static let readableCanvases = WKUserScript(source: """
+        window.steadyQuality = true;
         const getContext = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function (kind, options) {
             return getContext.call(this, kind, kind === '2d' ? { ...options, willReadFrequently: true } : options);
