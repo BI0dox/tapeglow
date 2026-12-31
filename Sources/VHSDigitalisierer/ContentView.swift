@@ -28,6 +28,7 @@ struct ContentView: View {
 
 struct CaptureView: View {
     @ObservedObject var model: AppModel
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,9 +37,10 @@ struct CaptureView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
-        .background(.black, ignoresSafeAreaEdges: [.horizontal, .bottom])
-        // Auf dem schwarzen Grund des Videobilds sind helle Schrift und dunkles Glas gut lesbar.
-        .environment(\.colorScheme, .dark)
+        // Black only around a video picture. The hints without one look like the rest of the window.
+        // Never let it reach under the sidebar or the settings: they are translucent and would turn dark grey.
+        .background { if showsVideo { Color.black.ignoresSafeArea(edges: .bottom) } }
+        .environment(\.colorScheme, showsVideo ? .dark : colorScheme)
         .navigationTitle("New Recording")
         .inspector(isPresented: $model.showsSettings) {
             SettingsPanel(model: model)
@@ -53,6 +55,9 @@ struct CaptureView: View {
             }
         }
     }
+
+    /// Stays black when the signal drops out during a recording, so the window does not flash.
+    private var showsVideo: Bool { model.status.hasPicture || model.status.isRecording }
 
     private var picture: some View {
         ZStack {
@@ -198,17 +203,18 @@ struct RecordingBar: View {
     }
 }
 
-/// Red with a white label in every state. The system style turns a red tint on the dark bar into pale pink.
+/// Red with a white label, grey while there is nothing to record. The system style turns a red tint on the dark bar into pale pink.
 struct RecordButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .fontWeight(.medium)
-            .foregroundStyle(.white.opacity(isEnabled ? 1 : 0.5))
+            .foregroundStyle(isEnabled ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
             .padding(.horizontal, 14)
             .frame(height: 30)
-            .background(Color(red: 0.85, green: 0.12, blue: 0.14).opacity(isEnabled ? 1 : 0.35), in: Capsule())
+            .background(
+                isEnabled ? AnyShapeStyle(Color(red: 0.85, green: 0.12, blue: 0.14)) : AnyShapeStyle(.quaternary), in: Capsule())
             .brightness(configuration.isPressed ? -0.12 : 0)
             .contentShape(Capsule())
     }
@@ -243,13 +249,24 @@ struct LevelMeter: View {
 struct SettingsPanel: View {
     @ObservedObject var model: AppModel
     @State private var showsAdvanced = false
+    private static let lastRow = "lastRow"
 
     var body: some View {
+        ScrollViewReader { proxy in
+            form.onChange(of: showsAdvanced) {
+                guard showsAdvanced else { return }
+                // The new rows exist only after this update.
+                Task { withAnimation { proxy.scrollTo(Self.lastRow, anchor: .bottom) } }
+            }
+        }
+    }
+
+    private var form: some View {
         Form {
             Section("Tape") {
                 TextField("Title", text: $model.title, prompt: Text("e.g. Summer 1994"))
                 LabeledContent("Save to") {
-                    Button(model.folder.lastPathComponent, action: model.chooseFolder)
+                    Button(model.folder.displayName, action: model.chooseFolder)
                         .disabled(model.status.isRecording)
                 }
                 if let hours = model.remainingHours {
@@ -327,7 +344,23 @@ struct SettingsPanel: View {
                 Toggle("After 5 minutes without picture and sound", isOn: $model.stopWhenIdle)
             }
             Section {
-                DisclosureGroup("Advanced", isExpanded: $showsAdvanced) {
+                // Not a DisclosureGroup: only its small arrow reacts to clicks, and at the end of the form
+                // its content opens below the visible area.
+                Button { showsAdvanced.toggle() } label: {
+                    HStack {
+                        Text("Advanced")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(showsAdvanced ? 90 : 0))
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showsAdvanced ? Text("Expanded") : Text("Collapsed"))
+                if showsAdvanced {
                     Picker("Aspect ratio", selection: $model.aspect) {
                         ForEach(PictureAspect.allCases) { Text($0.label).tag($0) }
                     }
@@ -339,6 +372,7 @@ struct SettingsPanel: View {
                         ForEach(model.formats, id: \.index) { Text(Format.describe($0)).tag(Int?.some($0.index)) }
                     }
                     Toggle("Fix sound from 96 kHz mono sticks", isOn: $model.stereoRepair)
+                        .id(Self.lastRow)
                 }
             }
             .disabled(model.status.isRecording)
@@ -363,6 +397,11 @@ extension Text {
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+extension URL {
+    /// Name as the Finder shows it: “Movies” is called “Filme” on a German Mac. The path stays the same.
+    var displayName: String { FileManager.default.displayName(atPath: path) }
 }
 
 enum Format {

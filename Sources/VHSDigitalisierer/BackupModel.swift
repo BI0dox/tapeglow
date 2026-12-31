@@ -195,7 +195,7 @@ struct BackupRow: View {
     var body: some View {
         LabeledContent("Backup copy") {
             if let folder = backup.folder {
-                Menu(folder.lastPathComponent) {
+                Menu(folder.displayName) {
                     Button("Copy All Recordings Now", action: copyAll)
                     Button("Choose Another Folder …", action: choose)
                     Divider()
@@ -219,8 +219,8 @@ struct BackupRow: View {
                 }
             } else if !backup.isAvailable {
                 warning(backup.pending.isEmpty
-                    ? String(localized: "“\(folder.lastPathComponent)” is not connected.")
-                    : String(localized: "“\(folder.lastPathComponent)” is not connected. Recordings waiting for it: \(backup.pending.count)"))
+                    ? String(localized: "“\(folder.displayName)” is not connected.")
+                    : String(localized: "“\(folder.displayName)” is not connected. Recordings waiting for it: \(backup.pending.count)"))
             } else if backup.isOnSameDisk(as: recordings) {
                 warning(String(localized: "This folder is on the same disk as your recordings. If the disk fails, both are lost."))
             } else {

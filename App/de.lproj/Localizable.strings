@@ -22,6 +22,8 @@
 "Adding videos" = "Videos werden hinzugefügt";
 "Adds a copy to Photos, dated %@." = "Legt eine Kopie in Fotos ab und ordnet sie unter dem %@ ein.";
 "Advanced" = "Erweitert";
+"Collapsed" = "Zugeklappt";
+"Expanded" = "Aufgeklappt";
 "After 5 minutes without picture and sound" = "Nach 5 Minuten ohne Bild und Ton";
 "After playing time" = "Nach Spielzeit";
 "After" = "Nachher";

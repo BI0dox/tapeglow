@@ -3,6 +3,11 @@
 # Nur ein echtes Fenster zeigt Symbolleiste und Glas so, wie macOS sie zeichnet.
 set -euo pipefail
 target="$(mkdir -p "$1" && cd "$1" && pwd)"
+# With reduced transparency, as on the CI machines, a background shining through the sidebar stays hidden.
+if [[ -n "${CI:-}" ]]; then
+    defaults write com.apple.universalaccess reduceTransparency -bool false
+    killall cfprefsd universalaccessd 2>/dev/null || true
+fi
 cd "$(dirname "$0")/.."
 
 scripts/build-app.sh --demo
