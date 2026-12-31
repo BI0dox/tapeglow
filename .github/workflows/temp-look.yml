@@ -1,0 +1,31 @@
+name: TEMP look
+on:
+  push:
+    branches: [claude/project-thread-7e56rr]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/build-app.sh --demo
+      - name: Look
+        run: |
+          sw_vers
+          defaults read com.apple.universalaccess reduceTransparency || echo "reduceTransparency not set"
+          mkdir -p out; app="build/Tapeglow Demo.app/Contents/MacOS/VHSDigitalisierer"
+          shot() { # name trial state dark
+            rm -f win; VHS_TRIAL="$2" VHS_DEMO="$3" VHS_DEMO_FENSTER="$PWD/win" ${4:+env VHS_DEMO_DUNKEL=1} "$app" -AppleLanguages "(de)" & pid=$!
+            for _ in $(seq 60); do [ -s win ] && break; sleep 0.5; done
+            screencapture -x -o "-l$(cat win)" "out/$1.png"
+            [ -n "$5" ] && screencapture -x "out/$1-screen.png"
+            kill $pid; wait $pid 2>/dev/null || true
+          }
+          for t in current contained plain; do for s in ohne-geraet aufnahme; do
+            shot "$t-$s-light" $t $s "" x; shot "$t-$s-dark" $t $s 1 ""
+          done; done
+          for f in out/*.png; do sips -s format jpeg -s formatOptions 85 "$f" --out "${f%.png}.jpg" >/dev/null; echo "BEGIN $(basename "${f%.png}")"; base64 -b 200 -i "${f%.png}.jpg"; echo "END"; done

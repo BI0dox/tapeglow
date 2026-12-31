@@ -28,6 +28,8 @@ struct ContentView: View {
 
 struct CaptureView: View {
     @ObservedObject var model: AppModel
+    @Environment(\.colorScheme) private var colorScheme
+    private let trial = ProcessInfo.processInfo.environment["VHS_TRIAL"] ?? ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,9 +38,14 @@ struct CaptureView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
         }
-        .background(.black, ignoresSafeAreaEdges: [.horizontal, .bottom])
-        // Auf dem schwarzen Grund des Videobilds sind helle Schrift und dunkles Glas gut lesbar.
-        .environment(\.colorScheme, .dark)
+        .background {
+            switch trial {
+            case "contained": Color.black.ignoresSafeArea(edges: .bottom)
+            case "plain": if model.status.hasPicture { Color.black.ignoresSafeArea(edges: .bottom) }
+            default: Color.black.ignoresSafeArea(edges: [.horizontal, .bottom])
+            }
+        }
+        .environment(\.colorScheme, trial == "plain" && !model.status.hasPicture ? colorScheme : .dark)
         .navigationTitle("New Recording")
         .inspector(isPresented: $model.showsSettings) {
             SettingsPanel(model: model)
