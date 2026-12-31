@@ -139,7 +139,7 @@ Choose a recording on the left. The pages at the top follow the order in which y
 | **Enhance** | Refresh the picture, correct colors, remove empty parts and boost quiet sound. |
 | **Share** | Create a phone version, add the film to Apple Photos, or share the original file. |
 
-To work on a video you already have, click *Add Videos …* below the list or drag the file into the window. Tapeglow makes a
+To work on a video you already have, click *Add Videos …* below the list or drag the file onto it. Tapeglow makes a
 copy and leaves your file where it is.
 
 ## PAL, NTSC or something else?
