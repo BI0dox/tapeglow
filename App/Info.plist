@@ -3,19 +3,20 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
-	<key>CFBundleLocalizations</key><array><string>en</string><string>de</string></array>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>de</string><string>fr</string><string>es</string></array>
 	<key>CFBundleExecutable</key><string>VHSDigitalisierer</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundleIconName</key><string>AppIcon</string>
 	<key>CFBundleIdentifier</key><string>de.vhs-digitalisierer.app</string>
 	<key>CFBundleName</key><string>Tapeglow</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>1.6</string>
-	<key>CFBundleVersion</key><string>7</string>
+	<key>CFBundleShortVersionString</key><string>1.7</string>
+	<key>CFBundleVersion</key><string>8</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.video</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>SUFeedURL</key><string>https://github.com/Biodox13/tapeglow/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key><string>ixEOeV7qng8kh7pRkqKJI9+RwPS1AWLJEswGa6ESuJ4=</string>
+	<key>SUScheduledCheckInterval</key><integer>10800</integer>
 	<key>SUVerifyUpdateBeforeExtraction</key><true/>
 	<key>NSCameraUsageDescription</key><string>macOS treats the video grabber like a camera. Without permission, no picture arrives from the VCR.</string>
 	<key>NSMicrophoneUsageDescription</key><string>macOS treats the sound of the video grabber like a microphone. Without permission, tapes are recorded without sound.</string>

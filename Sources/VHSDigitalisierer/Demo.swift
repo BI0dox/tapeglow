@@ -8,7 +8,7 @@ import VHSKern
 @MainActor
 enum Demo: String, CaseIterable {
     case ohneGeraet = "ohne-geraet", aufnahme, raender, verbessern, infos, teilen
-    case kapitel, datum, einrichtung, einrichtungFertig = "einrichtung-fertig"
+    case kapitel, schneiden, korrektur, datum, einrichtung, einrichtungFertig = "einrichtung-fertig"
 
     static let current = ProcessInfo.processInfo.environment["VHS_DEMO"].flatMap(Demo.init)
 
@@ -52,14 +52,20 @@ enum Demo: String, CaseIterable {
             model.audioDevices = [DeviceInfo(id: "a", name: "AV to USB2.0 Mic", isUSB: true)]
             model.videoID = "v"
             model.showsSetup = true
-        case .kapitel:
+        case .kapitel, .schneiden:
             var info = library.info(for: first)
             info.chapters = [
                 Chapter(time: 12, title: "On the ferry"), Chapter(time: 341, title: "Building sandcastles"), Chapter(time: 1_120),
                 Chapter(time: 2_020, title: "Peter’s birthday"), Chapter(time: 3_004),
             ]
             library.update(info, for: first)
-            library.page = .chapters
+            library.page = self == .kapitel ? .chapters : .cut
+            if self == .schneiden {
+                library.analysis = RecordingAnalysis(duration: 4_521, segments: [12...4_500], tones: .full, gain: 1)
+                library.cutOut(0...12, of: first)
+                library.cutOut(1_120...2_020, of: first)
+                library.cutOut(4_400...4_521, of: first)
+            }
             model.page = .library
         case .datum:
             library.update(RecordingInfo(title: "Summer at the seaside"), for: first)
@@ -88,12 +94,16 @@ enum Demo: String, CaseIterable {
                 model.lastRecording = first.url
                 model.backup.use(folder.deletingLastPathComponent().appendingPathComponent("Backup disk", isDirectory: true))
             }
-        case .verbessern, .infos, .teilen:
+        case .verbessern, .infos, .teilen, .korrektur:
             library.analysis = RecordingAnalysis(
                 duration: 4_521, segments: [10...2_000, 2_020...4_500], tones: .full, gain: 1.4)
             library.comparison = LibraryModel.Comparison(
                 before: Self.picture(faded: true), after: Self.picture(faded: false))
             library.splits = true
+            if self == .korrektur {
+                library.setAdjustments(PictureAdjustments(brightness: 0.3, saturation: 0.2, warmth: -0.25))
+                library.cutOut(0...12, of: first)
+            }
             library.page = self == .infos ? .info : self == .teilen ? .share : .enhance
             model.page = .library
         }
@@ -128,7 +138,7 @@ enum Demo: String, CaseIterable {
                     try? await Task.sleep(for: .milliseconds(400))
                 }
                 model.page = .library
-                for page in [LibraryModel.Page.info, .chapters, .enhance, .share] {
+                for page in [LibraryModel.Page.info, .chapters, .cut, .enhance, .share] {
                     model.library.page = page
                     try? await Task.sleep(for: .milliseconds(400))
                 }

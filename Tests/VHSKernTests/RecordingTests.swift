@@ -69,6 +69,7 @@ final class RecordingTests: XCTestCase {
         for frame in 0..<60 {
             try writer.appendVideo(sample(frame))
             try await Task.sleep(for: .milliseconds(40))
+            try await writer.waitUntilReady()
         }
         XCTAssertEqual(writer.droppedFrames, 0)
         try await writer.finish()
@@ -198,6 +199,7 @@ final class RecordingTests: XCTestCase {
             try writer.appendAudio(audioSample(frame))
             // Schneller als Echtzeit, aber langsam genug für den Encoder des Test-Macs.
             try await Task.sleep(for: .milliseconds(settings.deinterlace ? 40 : 15))
+            try await writer.waitUntilReady()
         }
         XCTAssertEqual(writer.droppedFrames, 0)
         try beforeFinish()

@@ -20,6 +20,7 @@ struct VHSApp: App {
         .defaultSize(width: 1240, height: 780)
         .commands {
             SidebarCommands()
+            CommandGroup(after: .newItem) { AddVideosCommand(model: delegate.model, library: delegate.model.library) }
             CommandGroup(after: .appInfo) { UpdateCommand(updater: delegate.updater) }
             CommandMenu("Recording") { RecordingCommands(model: delegate.model) }
             CommandGroup(replacing: .help) { SetupCommand(model: delegate.model) }
@@ -34,6 +35,17 @@ struct VHSApp: App {
             try? await Task.sleep(for: .milliseconds(100))
         }
         NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+}
+
+struct AddVideosCommand: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var library: LibraryModel
+
+    var body: some View {
+        Button("Add Videos …", action: model.chooseVideos)
+            .disabled(!model.canAddVideos)
+            .keyboardShortcut("o", modifiers: .command)
     }
 }
 
@@ -88,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard model.status.isRecording else {
-            guard model.library.isExporting else { return stopBackup(sender) }
+            guard model.library.isWriting else { return stopBackup(sender) }
             let alert = NSAlert()
             alert.messageText = String(localized: "A copy is still being created")
             alert.informativeText = String(localized: "If you quit now, it will be discarded. The original is kept.")
@@ -96,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.addButton(withTitle: String(localized: "Discard and Quit"))
             guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
             // Während der Frage kann die Kopie fertig geworden sein.
-            guard model.library.isExporting else { return stopBackup(sender) }
+            guard model.library.isWriting else { return stopBackup(sender) }
             model.library.cancelThen { sender.reply(toApplicationShouldTerminate: true) }
             return .terminateLater
         }

@@ -10,6 +10,10 @@ public struct RecordingInfo: Codable, Equatable, Sendable {
     public var notes = ""
     /// nil until the app has looked for new scenes.
     public var chapters: [Chapter]?
+    /// Parts that new copies leave out.
+    public var cuts: [Cut]?
+    /// Corrections of the picture that new copies get.
+    public var adjustments: PictureAdjustments?
 
     public init(
         title: String = "", year: Int? = nil, month: Int? = nil, day: Int? = nil, people: String = "", notes: String = "",
@@ -33,6 +37,8 @@ public struct RecordingInfo: Codable, Equatable, Sendable {
         people = try values.decodeIfPresent(String.self, forKey: .people) ?? ""
         notes = try values.decodeIfPresent(String.self, forKey: .notes) ?? ""
         chapters = try values.decodeIfPresent([Chapter].self, forKey: .chapters)
+        cuts = try values.decodeIfPresent([Cut].self, forKey: .cuts)
+        adjustments = try values.decodeIfPresent(PictureAdjustments.self, forKey: .adjustments)
     }
 
     /// Aufnahmedatum um 12 Uhr. Ohne Monat oder Tag gilt jeweils der erste; ohne Jahr gibt es kein Datum.

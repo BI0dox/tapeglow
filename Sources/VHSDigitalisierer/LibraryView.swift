@@ -36,11 +36,32 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom, spacing: 0) { addVideos.padding(12) }
+        .dropDestination(for: URL.self) { files, _ in
+            guard model.canAddVideos else { return false }
+            model.addVideos(files)
+            return true
+        }
         .searchable(text: $library.search, placement: .sidebar, prompt: "Title, year, person …")
         .onAppear(perform: refresh)
         .onChange(of: page) { refresh() }
         .onReceive(model.$folder.dropFirst().receive(on: RunLoop.main)) { _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    @ViewBuilder private var addVideos: some View {
+        if let progress = library.importProgress {
+            HStack {
+                ProgressView(value: progress) { Text("Adding videos").font(.caption) }
+                Button("Cancel", action: library.cancelExport).controlSize(.small)
+            }
+        } else {
+            Button(action: model.chooseVideos) {
+                Label("Add Videos …", systemImage: "plus").frame(maxWidth: .infinity)
+            }
+            .help("Add videos you already have, such as MP4 or MOV files")
+            .disabled(recordingTime != nil || library.isBusy)
+        }
     }
 
     private var selection: Binding<Item?> {
@@ -154,16 +175,21 @@ struct EnhanceView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
-            Section("Length") {
-                Toggle("Remove empty start and end", isOn: $library.trims)
-                    .disabled(library.splits)
-                if let count = library.analysis?.segments.count, count > 1 {
-                    Toggle("Split into \(count) separate films", isOn: $library.splits)
+            Section("Correct by hand") {
+                correction("Brightness", \.brightness)
+                correction("Color", \.saturation)
+                correction("Blue to orange", \.warmth)
+                correction("Green to pink", \.tint)
+                if library.adjustments != .neutral {
+                    Button("Reset") { library.setAdjustments(.neutral) }
                 }
-                if !library.omitted.isEmpty {
-                    Button("What gets left out (\(library.omitted.count))") { showsOmitted = true }
-                        .popover(isPresented: $showsOmitted, arrowEdge: .leading) { omittedList }
+            }
+            if library.isCut {
+                Section("Length") {
+                    Text("The copy is shortened the way you set it under “Cut”.").foregroundStyle(.secondary)
                 }
+            } else {
+                automaticLength
             }
             Section("Sound") {
                 Toggle("Boost quiet sound", isOn: $library.raisesVolume)
@@ -171,6 +197,36 @@ struct EnhanceView: View {
         }
         .formStyle(.grouped)
         .disabled(library.isExporting)
+    }
+
+    private func correction(_ title: LocalizedStringKey, _ path: WritableKeyPath<PictureAdjustments, Double>) -> some View {
+        LabeledContent(title) {
+            Slider(value: Binding {
+                library.adjustments[keyPath: path]
+            } set: { value in
+                var adjustments = library.adjustments
+                // The middle is easy to hit.
+                adjustments[keyPath: path] = abs(value) < 0.05 ? 0 : value
+                library.setAdjustments(adjustments)
+            }, in: -1...1)
+            .labelsHidden()
+            .accessibilityLabel(title)
+            .frame(width: 150)
+        }
+    }
+
+    private var automaticLength: some View {
+        Section("Length") {
+            Toggle("Remove empty start and end", isOn: $library.trims)
+                .disabled(library.splits)
+            if let count = library.analysis?.segments.count, count > 1 {
+                Toggle("Split into \(count) separate films", isOn: $library.splits)
+            }
+            if !library.omitted.isEmpty {
+                Button("What gets left out (\(library.omitted.count))") { showsOmitted = true }
+                    .popover(isPresented: $showsOmitted, arrowEdge: .leading) { omittedList }
+            }
+        }
     }
 
     private var omittedList: some View {
@@ -213,7 +269,7 @@ struct EnhanceView: View {
                     Text("Create Enhanced Copy").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(library.analysis == nil)
+                .disabled(library.analysis == nil || library.films.isEmpty || library.isBusy)
             }
         }
         .controlSize(.large)

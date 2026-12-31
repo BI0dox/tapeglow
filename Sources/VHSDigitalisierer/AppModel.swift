@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import UniformTypeIdentifiers
 import VHSKern
 
 @MainActor
@@ -373,6 +374,36 @@ final class AppModel: ObservableObject {
         let fresh = URL(fileURLWithPath: folder.path, isDirectory: true)
         let values = try? fresh.resourceValues(forKeys: [.volumeAvailableCapacityKey])
         freeSpace = values?.volumeAvailableCapacity.map(Int64.init)
+    }
+
+    var canAddVideos: Bool { !status.isRecording && !library.isBusy }
+
+    func chooseVideos() {
+        guard canAddVideos else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType.mpeg4Movie, UTType.quickTimeMovie, UTType("com.apple.m4v-video")].compactMap { $0 }
+        panel.allowsMultipleSelection = true
+        panel.message = String(localized: "Choose videos to add to your recordings. The files stay where they are, Tapeglow works with a copy.")
+        panel.prompt = String(localized: "Add")
+        if panel.runModal() == .OK { addVideos(panel.urls) }
+    }
+
+    func addVideos(_ files: [URL]) {
+        guard canAddVideos else { return }
+        library.importVideos(files, to: folder) { [weak self] added, problem in
+            guard let self else { return }
+            library.refresh(folder: folder, recording: recordingURL)
+            if !added.isEmpty {
+                backup.add(added)
+                let paths = Set(added.map(\.standardizedFileURL.path))
+                if let match = library.recordings.first(where: { paths.contains($0.url.standardizedFileURL.path) }) {
+                    library.search = ""
+                    library.selection = match.url
+                    page = .library
+                }
+            }
+            if let problem { notice = Notice(title: String(localized: "Some videos could not be added"), text: problem) }
+        }
     }
 
     func chooseFolder() {

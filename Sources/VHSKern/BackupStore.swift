@@ -29,7 +29,9 @@ public struct BackupStore: Sendable {
     public func backUp(
         _ video: URL, isPaused: @Sendable () -> Bool = { false }, progress: @Sendable (Double) -> Void = { _ in }
     ) async throws -> URL {
-        let copy = FileNaming.freeURL(in: folder, baseName: video.deletingPathExtension().lastPathComponent) {
+        let copy = FileNaming.freeURL(
+            in: folder, baseName: video.deletingPathExtension().lastPathComponent, fileExtension: video.pathExtension
+        ) {
             FileManager.default.fileExists(atPath: $0.path) && !Self.isSame(video, $0)
         }
         if !FileManager.default.fileExists(atPath: copy.path) {

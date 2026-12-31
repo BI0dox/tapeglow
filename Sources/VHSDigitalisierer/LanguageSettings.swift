@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Sprache der App. Ohne eigene Wahl gilt die Sprache von macOS, und Englisch, wenn es dafür keine Übersetzung gibt.
 enum AppLanguage: String, CaseIterable, Identifiable {
-    case system, en, de
+    case system, en, de, fr, es
 
     var id: String { rawValue }
 
@@ -32,6 +32,8 @@ struct LanguageSettings: View {
                     // Jede Sprache steht in ihrer eigenen Schreibweise da, damit man sie immer findet.
                     Text(verbatim: "English").tag(AppLanguage.en)
                     Text(verbatim: "Deutsch").tag(AppLanguage.de)
+                    Text(verbatim: "Français").tag(AppLanguage.fr)
+                    Text(verbatim: "Español").tag(AppLanguage.es)
                 }
             } footer: {
                 Text("The new language appears the next time you open the app.").sectionFooter()

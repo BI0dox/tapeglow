@@ -46,6 +46,34 @@ final class EnhancementTests: XCTestCase {
         XCTAssertLessThan(values.max()!, 205)
     }
 
+    func testCorrectionsByHand() throws {
+        XCTAssertNil(PictureEnhancer(strength: .off, tones: .full))
+        func corrected(_ adjustments: PictureAdjustments) throws -> [UInt8] {
+            let enhancer = try XCTUnwrap(PictureEnhancer(strength: .off, tones: .full, adjustments: adjustments))
+            let output = try buffer { _, _ in 0 }
+            // The second picture has to come out unblended.
+            enhancer.process(try buffer { _, _ in 200 }, into: output)
+            enhancer.process(try buffer { x, _ in x < 60 ? 16 : x < 120 ? 126 : 235 }, into: output)
+            CVPixelBufferLockBaseAddress(output, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(output, .readOnly) }
+            let row = CVPixelBufferGetBaseAddress(output)!.assumingMemoryBound(to: UInt8.self)
+            // Blue and red, then dark, middle and bright.
+            return [row[40], row[42], row[41], row[181], row[321]]
+        }
+        let bright = try corrected(PictureAdjustments(brightness: 0.5))
+        XCTAssertEqual(bright[0...2], [128, 128, 16])
+        XCTAssertGreaterThan(bright[3], 140)
+        XCTAssertEqual(bright[4], 235)
+        let dark = try corrected(PictureAdjustments(brightness: -0.5))
+        XCTAssertLessThan(dark[3], 112)
+        let warm = try corrected(PictureAdjustments(warmth: 0.5))
+        XCTAssertEqual(warm, [119, 135, 16, 126, 235])
+        let pink = try corrected(PictureAdjustments(tint: 1))
+        XCTAssertEqual(pink[0...1], [138, 138])
+        // Without color of its own, the picture stays gray.
+        XCTAssertEqual(try corrected(PictureAdjustments(saturation: 1)), [128, 128, 16, 126, 235])
+    }
+
     // MARK: Auswertung
 
     func testFindsFilmsBetweenBlankParts() {
@@ -105,6 +133,58 @@ final class EnhancementTests: XCTestCase {
         let images = try XCTUnwrap(pair)
         XCTAssertEqual(Double(images.after.width) / Double(images.after.height), 4.0 / 3, accuracy: 0.02)
         XCTAssertEqual(images.before.width, images.after.width)
+    }
+
+    func testJoinsPartsInOneFile() async throws {
+        // Dark, bright and medium scenes of 10 seconds each.
+        let source = folder.appendingPathComponent("tape.mp4")
+        let pictures = try [40, 200, 120].map { level in try buffer { _, _ in UInt8(level) } }
+        let format = try XCTUnwrap(CMSampleBufferGetFormatDescription(video(pictures[0], frame: 0, rate: 5)))
+        let sound = try XCTUnwrap(CMSampleBufferGetFormatDescription(audio(frame: 0, rate: 5, amplitude: 0)))
+        let writer = try RecordingWriter(url: source, videoFormat: format, audioFormat: sound, settings: RecordingSettings())
+        for frame in 0..<150 {
+            try writer.appendVideo(video(pictures[frame / 50], frame: frame, rate: 5))
+            try writer.appendAudio(audio(frame: frame, rate: 5, amplitude: 1200))
+            try await Task.sleep(for: .milliseconds(10))
+            try await writer.waitUntilReady()
+        }
+        try await writer.finish()
+
+        for strength in [EnhancementStrength.off, .gentle] {
+            let target = folder.appendingPathComponent("cut-\(strength).mp4")
+            try await RecordingExporter.export(
+                source, parts: [2...8, 21...27], options: ExportOptions(strength: strength), to: target)
+            let asset = AVURLAsset(url: target)
+            let duration = try await asset.load(.duration).seconds
+            XCTAssertEqual(duration, 12, accuracy: 0.3)
+            for type in [AVMediaType.video, .audio] {
+                let tracks = try await asset.loadTracks(withMediaType: type)
+                let range = try await XCTUnwrap(tracks.first).load(.timeRange)
+                XCTAssertEqual(range.duration.seconds, 12, accuracy: 0.3)
+            }
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            var levels: [Double] = []
+            for time in [1.0, 5, 7, 11] {
+                let image = try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image
+                levels.append(try brightness(image))
+            }
+            // Nothing of the bright scene is left, and the change comes at the right place.
+            XCTAssertEqual(levels[0], levels[1], accuracy: 6)
+            XCTAssertEqual(levels[2], levels[3], accuracy: 6)
+            XCTAssertGreaterThan(levels[2], levels[1] + 40)
+            XCTAssertLessThan(levels[2], 160)
+        }
+    }
+
+    private func brightness(_ image: CGImage) throws -> Double {
+        var pixel: UInt8 = 0
+        let context = try XCTUnwrap(CGContext(
+            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Double(context.data!.load(as: UInt8.self))
     }
 
     func testPhoneVersionIsSmallAndCarriesDate() async throws {
@@ -190,6 +270,7 @@ final class EnhancementTests: XCTestCase {
             try writer.appendVideo(video(empty ? blank : pictures[frame % 4], frame: frame, rate: rate))
             try writer.appendAudio(audio(frame: frame, rate: rate, amplitude: empty ? 0 : 1200))
             try await Task.sleep(for: .milliseconds(10))
+            try await writer.waitUntilReady()
         }
         XCTAssertEqual(writer.droppedFrames, 0)
         try await writer.finish()
@@ -207,6 +288,7 @@ final class EnhancementTests: XCTestCase {
             let time = Double(frame) / Double(rate)
             try writer.appendVideo(video(try buffer(width: width, height: height) { luma($0, $1, time) }, frame: frame, rate: rate))
             try await Task.sleep(for: .milliseconds(10))
+            try await writer.waitUntilReady()
         }
         XCTAssertEqual(writer.droppedFrames, 0)
         try await writer.finish()

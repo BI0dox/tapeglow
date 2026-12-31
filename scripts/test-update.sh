@@ -40,6 +40,8 @@ try_update() ( # "genuine" or "forged"; a subshell, so that both can run at the 
     zip="$work/server/$1.zip"
     ditto -c -k --keepParent "$work/$1/new/Tapeglow.app" "$zip"
     scripts/appcast.py feed "$zip" "http://localhost:$port/$1.zip" "$work/server/$1.xml"
+    # Someone just checked for updates. The app still has to look for them when it starts.
+    defaults write "$id" SULastCheckTime -date "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     "$installed/Contents/MacOS/VHSDigitalisierer" >"$work/$1.log" 2>&1 &
     app_pid=$!
     for _ in $(seq 60); do grep -q "GET /$1.zip" "$work/requests.log" && break; kill -0 "$app_pid" 2>/dev/null || break; sleep 1; done

@@ -14,11 +14,27 @@ public struct Chapter: Codable, Equatable, Sendable {
 
     /// Chapters of a copy that only contains `range` of the recording.
     public static func moved(_ chapters: [Chapter], into range: ClosedRange<Double>) -> [Chapter] {
-        let inside = chapters
-            .filter { $0.time > range.lowerBound && $0.time < range.upperBound }
-            .map { Chapter(time: $0.time - range.lowerBound, title: $0.title) }
-        guard let running = chapters.last(where: { $0.time <= range.lowerBound }) else { return inside }
-        return [Chapter(time: 0, title: running.title)] + inside
+        moved(chapters, into: [range])
+    }
+
+    /// Chapters of a copy that joins several parts of the recording.
+    public static func moved(_ chapters: [Chapter], into parts: [ClosedRange<Double>]) -> [Chapter] {
+        var result: [Chapter] = []
+        var last: Double?
+        var offset = 0.0
+        for part in parts {
+            // A chapter that was already running before the cut simply goes on.
+            if let running = chapters.last(where: { $0.time <= part.lowerBound }), running.time != last {
+                result.append(Chapter(time: offset, title: running.title))
+                last = running.time
+            }
+            for chapter in chapters where chapter.time > part.lowerBound && chapter.time < part.upperBound {
+                result.append(Chapter(time: offset + chapter.time - part.lowerBound, title: chapter.title))
+                last = chapter.time
+            }
+            offset += part.upperBound - part.lowerBound
+        }
+        return result
     }
 }
 

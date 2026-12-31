@@ -13,7 +13,7 @@ struct Recording: Identifiable, Hashable {
 
 @MainActor
 final class LibraryModel: ObservableObject {
-    enum Page { case info, chapters, enhance, share }
+    enum Page { case info, chapters, cut, enhance, share }
 
     struct Comparison {
         let before: CGImage
@@ -40,6 +40,10 @@ final class LibraryModel: ObservableObject {
     }
     @Published var trims: Bool { didSet { defaults.set(trims, forKey: "trims") } }
     @Published var splits = false
+    /// Corrections by hand for the selected recording.
+    @Published private(set) var adjustments = PictureAdjustments.neutral
+    /// Whether a film made on the page “Cut” is enhanced as well.
+    @Published var enhancesCut: Bool { didSet { defaults.set(enhancesCut, forKey: "enhancesCut") } }
     @Published var raisesVolume: Bool { didSet { defaults.set(raisesVolume, forKey: "raisesVolume") } }
 
     @Published var analysis: RecordingAnalysis?
@@ -52,7 +56,11 @@ final class LibraryModel: ObservableObject {
     @Published var message: String?
 
     var isExporting: Bool { exportProgress != nil }
-    var isBusy: Bool { isExporting || isAddingToPhotos }
+    /// Set while videos are being added to the folder.
+    @Published private(set) var importProgress: Double?
+    /// Files are being written; quitting now would discard them.
+    var isWriting: Bool { isExporting || importProgress != nil }
+    var isBusy: Bool { isWriting || isAddingToPhotos }
 
     /// Dates seen in the picture, for each recording that has been searched.
     @Published var foundDates: [URL: [FoundDate]] = [:]
@@ -65,11 +73,13 @@ final class LibraryModel: ObservableObject {
     private var comparisonTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
     private var dateTask: Task<Void, Never>?
+    private var adjustmentsTask: Task<Void, Never>?
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
         strength = defaults.string(forKey: "strength").flatMap(EnhancementStrength.init) ?? .gentle
         trims = defaults.object(forKey: "trims") as? Bool ?? true
+        enhancesCut = defaults.object(forKey: "enhancesCut") as? Bool ?? true
         raisesVolume = defaults.object(forKey: "raisesVolume") as? Bool ?? true
     }
 
@@ -159,6 +169,74 @@ final class LibraryModel: ObservableObject {
         update(info, for: recording)
     }
 
+    // MARK: Cutting
+
+    /// A part of the recording from one chapter to the next.
+    struct Scene: Identifiable {
+        let range: ClosedRange<Double>
+        let title: String
+        var id: Double { range.lowerBound }
+    }
+
+    func scenes(of recording: Recording) -> [Scene] {
+        guard let duration = durations[recording.url], duration > 0 else { return [] }
+        let chapters = chapters(of: recording)
+        var scenes: [Scene] = []
+        if let first = chapters.first, first.time > 0.1 {
+            scenes.append(Scene(range: 0...first.time, title: String(localized: "Beginning")))
+        }
+        for (index, chapter) in chapters.enumerated() {
+            let end = index + 1 < chapters.count ? chapters[index + 1].time : duration
+            let title = chapter.title.isEmpty ? String(localized: "Chapter \(index + 1)") : chapter.title
+            scenes.append(Scene(range: chapter.time...max(chapter.time, end), title: title))
+        }
+        return scenes
+    }
+
+    func cuts(of recording: Recording) -> [Cut] {
+        guard let duration = durations[recording.url] else { return [] }
+        return Cut.tidied(info(for: recording).cuts ?? [], duration: duration)
+    }
+
+    func setCuts(_ cuts: [Cut], of recording: Recording) {
+        var info = info(for: recording)
+        info.cuts = cuts.isEmpty ? nil : cuts
+        update(info, for: recording)
+    }
+
+    func cutOut(_ range: ClosedRange<Double>, of recording: Recording) {
+        guard let duration = durations[recording.url] else { return }
+        setCuts(Cut.adding(range, to: cuts(of: recording), duration: duration), of: recording)
+    }
+
+    func restore(_ range: ClosedRange<Double>, of recording: Recording) {
+        guard let duration = durations[recording.url] else { return }
+        setCuts(Cut.restoring(range, in: cuts(of: recording), duration: duration), of: recording)
+    }
+
+    /// What the finished film shows of `range`, or of the whole recording.
+    func kept(of recording: Recording, in range: ClosedRange<Double>? = nil) -> [ClosedRange<Double>] {
+        guard let duration = durations[recording.url] else { return [] }
+        return Cut.kept(cuts(of: recording), in: range ?? 0...duration, duration: duration)
+    }
+
+    // MARK: Correcting the picture
+
+    func setAdjustments(_ value: PictureAdjustments) {
+        guard let recording = selected, value != adjustments else { return }
+        adjustments = value
+        updateComparison()
+        // Not for every step while a slider moves.
+        adjustmentsTask?.cancel()
+        adjustmentsTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            var info = info(for: recording)
+            info.adjustments = value == .neutral ? nil : value
+            update(info, for: recording)
+        }
+    }
+
     // MARK: Date in the picture
 
     /// Searches the selected recording, unless its year is known or it has been searched before.
@@ -200,7 +278,7 @@ final class LibraryModel: ObservableObject {
         guard let recording = selected, let duration = durations[recording.url], !isBusy else { return }
         let info = info(for: recording)
         phoneVersions[recording.url] = nil
-        run(recording, parts: [0...duration], size: ExportOptions.compactSize(ofSeconds: duration),
+        run(recording, films: [[0...duration]], size: ExportOptions.compactSize(ofSeconds: duration),
             options: ExportOptions(isCompact: true, title: title(of: recording), date: info.date())
         ) { _ in String(localized: "for phone") } completion: { [weak self] in self?.phoneVersions[recording.url] = $0.first }
     }
@@ -221,6 +299,67 @@ final class LibraryModel: ObservableObject {
         }
     }
 
+    // MARK: Adding videos
+
+    /// The formats that macOS can read without help.
+    static func isVideo(_ url: URL) -> Bool { ["mp4", "mov", "m4v"].contains(url.pathExtension.lowercased()) }
+
+    /// Copies videos into the folder of the recordings. The files themselves stay where they are.
+    /// - Parameter completion: Gets the videos in the folder, and a text about those that could not be added.
+    func importVideos(_ files: [URL], to folder: URL, completion: @escaping ([URL], String?) -> Void) {
+        guard !isBusy, !files.isEmpty else { return }
+        importProgress = 0
+        let activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleSystemSleepDisabled], reason: "Adding videos")
+        exportTask = Task {
+            var added: [URL] = []
+            var problems: [String] = []
+            for (index, file) in files.enumerated() {
+                do {
+                    guard Self.isVideo(file), try await Self.isReadable(file) else {
+                        problems.append(String(localized: "“\(file.lastPathComponent)” can’t be used. Tapeglow opens videos in the formats MP4, MOV and M4V."))
+                        continue
+                    }
+                    if file.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path {
+                        added.append(file)
+                        continue
+                    }
+                    added.append(try await BackupStore(folder: folder).backUp(file, progress: { value in
+                        Task { @MainActor [weak self] in
+                            if self?.importProgress != nil {
+                                self?.importProgress = (Double(index) + value) / Double(files.count)
+                            }
+                        }
+                    }))
+                } catch is CancellationError {
+                    break
+                } catch BackupStore.Failure.noSpace {
+                    problems.append(String(localized: "There is not enough free space for “\(file.lastPathComponent)”."))
+                } catch BackupStore.Failure.damaged {
+                    problems.append(String(localized: "“\(file.lastPathComponent)” could not be copied without errors. Please try again."))
+                } catch {
+                    problems.append(String(localized: "“\(file.lastPathComponent)” can’t be opened: \(error.localizedDescription)"))
+                }
+            }
+            ProcessInfo.processInfo.endActivity(activity)
+            importProgress = nil
+            exportTask = nil
+            completion(added, problems.isEmpty ? nil : problems.joined(separator: "\n\n"))
+        }
+    }
+
+    private static func isReadable(_ url: URL) async throws -> Bool {
+        let asset = AVURLAsset(url: url)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first else {
+            // A missing file has a reason of its own; anything else is no video.
+            _ = try url.checkResourceIsReachable()
+            return false
+        }
+        let isProtected = try await asset.load(.hasProtectedContent)
+        let isDecodable = try await track.load(.isDecodable)
+        return isDecodable && !isProtected
+    }
+
     // MARK: Liste
 
     /// - Parameter recording: Datei der laufenden Aufnahme; sie erscheint erst, wenn sie fertig ist.
@@ -230,7 +369,7 @@ final class LibraryModel: ObservableObject {
             at: folder, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles)) ?? []
         let old = recordings
         recordings = files
-            .filter { $0.pathExtension.lowercased() == "mp4" && $0.path != recording?.path && !isExportTarget($0) }
+            .filter { Self.isVideo($0) && $0.path != recording?.path && !isExportTarget($0) }
             .map { url in
                 let values = try? url.resourceValues(forKeys: keys)
                 return Recording(
@@ -272,6 +411,7 @@ final class LibraryModel: ObservableObject {
                 durations[url] = duration
                 let generator = AVAssetImageGenerator(asset: asset)
                 generator.maximumSize = CGSize(width: 160, height: 120)
+                generator.appliesPreferredTrackTransform = true
                 let time = CMTime(seconds: min(duration * 0.3, 120), preferredTimescale: 600)
                 if let image = try? await generator.image(at: time).image, recordings.contains(recording) { thumbnails[url] = image }
             }
@@ -289,6 +429,7 @@ final class LibraryModel: ObservableObject {
         results = []
         message = nil
         splits = false
+        adjustments = selection.flatMap { infos[$0]?.adjustments } ?? .neutral
         loadCover()
         updateComparison()
     }
@@ -332,12 +473,13 @@ final class LibraryModel: ObservableObject {
         let strength = strength
         let tones = analysis?.tones ?? .full
         let position = position
+        let adjustments = adjustments
         comparisonTask = Task {
             // Beim Ziehen am Regler nicht für jeden Zwischenwert rechnen.
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled, let duration = try? await AVURLAsset(url: url).load(.duration).seconds else { return }
             let pair = try? await RecordingExporter.comparison(
-                url, at: duration * position, strength: strength, tones: tones)
+                url, at: duration * position, strength: strength, tones: tones, adjustments: adjustments)
             guard !Task.isCancelled, let pair else { return }
             comparison = Comparison(before: pair.before, after: pair.after)
         }
@@ -345,12 +487,22 @@ final class LibraryModel: ObservableObject {
 
     // MARK: Kopie erstellen
 
-    /// Abschnitte, aus denen neue Dateien entstehen.
-    var parts: [ClosedRange<Double>] {
+    /// Whether the selected recording has been cut by hand. That then counts instead of the automatic cuts.
+    var isCut: Bool { selected.map { !cuts(of: $0).isEmpty } ?? false }
+
+    /// The new files, each with the parts of the recording that it joins.
+    var films: [[ClosedRange<Double>]] {
+        if let recording = selected, isCut {
+            let kept = kept(of: recording)
+            return kept.isEmpty ? [] : [kept]
+        }
         guard let analysis else { return [] }
-        if splits, analysis.segments.count > 1 { return analysis.segments }
-        return [trims ? analysis.trimmed : 0...analysis.duration]
+        if splits, analysis.segments.count > 1 { return analysis.segments.map { [$0] } }
+        return [[trims ? analysis.trimmed : 0...analysis.duration]]
     }
+
+    /// Everything that ends up in new files.
+    var parts: [ClosedRange<Double>] { films.flatMap { $0 } }
 
     /// Stellen, die in den neuen Dateien fehlen werden.
     var omitted: [ClosedRange<Double>] {
@@ -373,21 +525,47 @@ final class LibraryModel: ObservableObject {
     }
 
     func export() {
-        guard let recording = selected, let analysis, !isBusy else { return }
-        let parts = parts
-        let options = ExportOptions(
-            strength: strength, tones: analysis.tones, gain: raisesVolume ? analysis.gain : 1,
-            title: title(of: recording), date: info(for: recording).date())
-        run(recording, parts: parts, size: recording.size, options: options) { index in
-            parts.count > 1 ? String(localized: "Part \(index + 1)") : String(localized: "enhanced")
-        } completion: { [weak self] in
+        guard analysis != nil else { return }
+        let films = films
+        export(films, enhanced: true) { index in
+            films.count > 1 ? String(localized: "Part \(index + 1)") : String(localized: "enhanced")
+        }
+    }
+
+    /// Creates a film without the parts that were cut out.
+    func exportCut() {
+        guard isCut else { return }
+        export(films, enhanced: enhancesCut) { _ in String(localized: "cut") }
+    }
+
+    /// Saves one scene as a film of its own.
+    func export(_ scene: Scene) {
+        guard let recording = selected else { return }
+        let kept = kept(of: recording, in: scene.range)
+        // Someone who asks for a scene that was cut out wants it anyway.
+        export([kept.isEmpty ? [scene.range] : kept], enhanced: enhancesCut) { _ in scene.title }
+    }
+
+    /// Creating an enhanced film has to wait for the results of the analysis.
+    var canExportCut: Bool { !isBusy && (!enhancesCut || analysis != nil) }
+
+    private func export(_ films: [[ClosedRange<Double>]], enhanced: Bool, suffix: @escaping (Int) -> String) {
+        guard let recording = selected, !films.isEmpty, !isBusy, !enhanced || analysis != nil else { return }
+        var options = ExportOptions(title: title(of: recording), date: info(for: recording).date())
+        if enhanced, let analysis {
+            options.strength = strength
+            options.tones = analysis.tones
+            options.adjustments = adjustments
+            options.gain = raisesVolume ? analysis.gain : 1
+        }
+        run(recording, films: films, size: recording.size, options: options, suffix: suffix) { [weak self] in
             if self?.selection == recording.url { self?.results = $0 }
         }
     }
 
-    /// Erstellt je Abschnitt eine neue Datei neben dem Original.
+    /// Creates the new files next to the original.
     private func run(
-        _ recording: Recording, parts: [ClosedRange<Double>], size: Int64, options: ExportOptions,
+        _ recording: Recording, films: [[ClosedRange<Double>]], size: Int64, options: ExportOptions,
         suffix: @escaping (Int) -> String, completion: @escaping ([URL]) -> Void
     ) {
         let folder = recording.url.deletingLastPathComponent()
@@ -404,23 +582,27 @@ final class LibraryModel: ObservableObject {
         let activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleSystemSleepDisabled], reason: "Creating an enhanced copy")
         exportTask = Task {
-            let total = parts.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
+            func duration(of parts: [ClosedRange<Double>]) -> Double {
+                parts.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
+            }
+            let total = max(0.001, duration(of: films.flatMap { $0 }))
             var done = 0.0
             var created: [URL] = []
             do {
-                for (index, part) in parts.enumerated() {
+                for (index, parts) in films.enumerated() {
                     let suffix = suffix(index)
-                    let target = FileNaming.freeVideoURL(in: folder, baseName: "\(recording.name) – \(suffix)")
+                    let target = FileNaming.freeVideoURL(
+                        in: folder, baseName: FileNaming.baseName(title: "\(recording.name) – \(suffix)", date: recording.date))
                     currentTarget = target
-                    let length = part.upperBound - part.lowerBound
+                    let length = duration(of: parts)
                     let before = done
-                    try await RecordingExporter.export(recording.url, range: part, options: options, to: target) { value in
+                    try await RecordingExporter.export(recording.url, parts: parts, options: options, to: target) { value in
                         Task { @MainActor [weak self] in
                             if self?.exportProgress != nil { self?.exportProgress = (before + value * length) / total }
                         }
                     }
                     created.append(target)
-                    try? store(for: recording.url).copy(from: recording.url, to: target, titleSuffix: suffix, range: part)
+                    try? store(for: recording.url).copy(from: recording.url, to: target, titleSuffix: suffix, parts: parts)
                     done += length
                 }
             } catch is CancellationError {

@@ -32,11 +32,15 @@ final class Updater: NSObject, ObservableObject, SPUUpdaterDelegate {
         }
     }
 
-    func start() { controller?.startUpdater() }
+    /// Also looks right away, however recent the last check was. After that Sparkle keeps to `SUScheduledCheckInterval`.
+    func start() {
+        controller?.startUpdater()
+        if checksAutomatically { controller?.updater.checkForUpdatesInBackground() }
+    }
 
     func check() { controller?.checkForUpdates(nil) }
 
-    /// Keeps update windows away while a tape is being recorded. Sparkle tries again later.
+    /// Keeps update windows away while a tape is being recorded. Sparkle tries again after the usual interval.
     func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
         guard isBusy() else { return }
         throw NSError(domain: "Tapeglow", code: 1, userInfo: [
@@ -66,7 +70,7 @@ struct UpdateSettings: View {
                 Toggle("Check for updates automatically", isOn: $updater.checksAutomatically)
                 Button("Check Now", action: updater.check).disabled(!updater.canCheck)
             } footer: {
-                Text("Tapeglow asks GitHub for a new version once a day. Nothing about you or your recordings is sent.")
+                Text("Tapeglow asks GitHub for a new version at every start and every three hours. Nothing about you or your recordings is sent.")
                     .sectionFooter()
             }
         }
