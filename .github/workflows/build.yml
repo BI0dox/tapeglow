@@ -21,13 +21,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Pictures
+      - name: Build app
+        run: scripts/build-app.sh
+      - name: Tests
+        run: swift test
+      - name: Take pictures
+        run: scripts/bilder.sh build/bilder
+      - name: Check launch
         run: |
-          perl -0pi -e 's/\nfor language in fr es.*//s; s/^for state in .*\n//mg; s/^shoot .*\n//mg; s/^VHS_DEMO_PROBE.*\n//mg' scripts/bilder.sh
-          printf '\n%s\n' 'shoot erinnerung erinnerung; shoot erinnerung erinnerung-deutsch de; shoot erinnerung erinnerung-fr fr; shoot teilen teilen-deutsch de' 'VHS_DEMO_DUNKEL=1 shoot erinnerung erinnerung-dunkel de' >> scripts/bilder.sh
-          scripts/bilder.sh build/pics
-          for f in build/pics/*.png; do echo "PIC $(basename "$f")"; base64 -b 1000 -i "$f" | sed 's/^/B64 /'; done
-          echo PICEND
+          open -n "build/Tapeglow.app"
+          sleep 10
+          pgrep -x VHSDigitalisierer
+          pkill -x VHSDigitalisierer
+      - name: Test updating
+        run: scripts/test-update.sh
+      - name: Package app
+        run: ditto -c -k --keepParent "build/Tapeglow.app" "build/Tapeglow.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Tapeglow
+          path: build/Tapeglow.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Test images
+          path: build/bilder
+          if-no-files-found: ignore
       - id: version
         run: echo "version=$(plutil -extract CFBundleShortVersionString raw App/Info.plist)" >> "$GITHUB_OUTPUT"
   # Every green build on main updates the release for the version in App/Info.plist.
