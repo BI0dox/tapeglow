@@ -79,7 +79,8 @@ final class ShelfTests: XCTestCase {
         let before = try Data(contentsOf: video)
         let model = model()
         try await show(model)
-        XCTAssertEqual(try await js(model, "return library.state.tapes") as? Int, 2)
+        let tapes = try await js(model, "return library.state.tapes") as? Int
+        XCTAssertEqual(tapes, 2)
         let recording = try XCTUnwrap(model.library.recordings.first { $0.name == "Holiday" })
         // Opened from outside: off the shelf, into the VCR, and the film runs.
         model.shelf.open(recording, isNew: false)
@@ -99,12 +100,15 @@ final class ShelfTests: XCTestCase {
 
         try await js(model, "library.parts.shelves()[0].name = 'Our films'; document.getElementById('new').click()")
         try await wait("the shelves are saved") {
-            guard let data = ArchiveStore(folder: self.folder).shelves(), let text = String(data: data, encoding: .utf8) else { return false }
-            return text.contains("Our films") && (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["shelves"].map { ($0 as? [Any])?.count == 2 } == true
+            guard let data = ArchiveStore(folder: folder).shelves(),
+                  let saved = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let shelves = saved["shelves"] as? [[String: Any]] else { return false }
+            return shelves.count == 2 && shelves[0]["name"] as? String == "Our films"
         }
         try await show(model)
-        XCTAssertEqual(try await js(model, "return library.parts.shelves().map(s => s.name)[0]") as? String, "Our films")
-        XCTAssertEqual(try await js(model, "return library.state.shelves") as? Int, 2)
+        let names = try await js(model, "return library.parts.shelves().map(s => s.name)") as? [String]
+        XCTAssertEqual(names?.first, "Our films")
+        XCTAssertEqual(names?.count, 2)
         XCTAssertEqual(try Data(contentsOf: video), before, "The library must never change a recording")
     }
 
