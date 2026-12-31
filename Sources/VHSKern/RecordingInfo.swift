@@ -1,6 +1,6 @@
 import Foundation
 
-/// Angaben zu einer Aufnahme, die von Hand eingetragen werden.
+/// Details of a recording that are entered by hand.
 public struct RecordingInfo: Codable, Equatable, Sendable {
     public var title = ""
     public var year: Int?
@@ -41,16 +41,16 @@ public struct RecordingInfo: Codable, Equatable, Sendable {
         adjustments = try values.decodeIfPresent(PictureAdjustments.self, forKey: .adjustments)
     }
 
-    /// Aufnahmedatum um 12 Uhr. Ohne Monat oder Tag gilt jeweils der erste; ohne Jahr gibt es kein Datum.
+    /// Recording date at 12 noon. Without a month or day, the first one applies; without a year there is no date.
     public func date(calendar: Calendar = Calendar(identifier: .gregorian)) -> Date? {
         guard let year, (1900...2100).contains(year) else { return nil }
         let exact = DateComponents(year: year, month: month ?? 1, day: month == nil ? 1 : day ?? 1, hour: 12)
         if exact.isValidDate(in: calendar) { return calendar.date(from: exact) }
-        // Etwa der 31. Februar: dann zählt nur der Monat.
+        // For example February 31: then only the month counts.
         return calendar.date(from: DateComponents(year: year, month: month ?? 1, day: 1, hour: 12))
     }
 
-    /// Alle Suchwörter müssen irgendwo vorkommen; Groß- und Kleinschreibung und Akzente sind egal.
+    /// All search words have to appear somewhere; upper and lower case and accents do not matter.
     public func matches(_ search: String, fileName: String) -> Bool {
         let text = ([title, year.map(String.init) ?? "", people, notes, fileName] + (chapters ?? []).map(\.title)).joined(separator: " ")
         return search.split(whereSeparator: \.isWhitespace).allSatisfy {

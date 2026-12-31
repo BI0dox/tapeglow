@@ -2,7 +2,7 @@ name: Build and test
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
   workflow_dispatch:
 # Pull requests can come from anyone, so only the release job may write.

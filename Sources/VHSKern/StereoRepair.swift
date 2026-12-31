@@ -1,8 +1,8 @@
 import CoreMedia
 
-/// Manche günstigen USB-Grabber melden ihren Ton als 96 kHz Mono, liefern aber 48 kHz Stereo:
-/// Die Werte beider Kanäle liegen abwechselnd hintereinander. Diese Korrektur liest sie wieder als
-/// Stereo und entfernt den Gleichspannungsanteil. Echtes 96-kHz-Mono klingt danach praktisch gleich.
+/// Some cheap USB grabbers report their sound as 96 kHz mono but deliver 48 kHz stereo:
+/// the values of both channels alternate. This correction reads them as stereo
+/// again and removes the DC offset. Real 96 kHz mono sounds practically the same afterwards.
 public final class StereoRepair {
     public static func applies(sampleRate: Double, channels: Int) -> Bool {
         channels == 1 && abs(sampleRate - 96_000) < 1
@@ -27,13 +27,13 @@ public final class StereoRepair {
         format = created
     }
 
-    /// Verarbeitet Mono-Werte und liefert verschachtelte Stereo-Werte. Ein einzelner Rest bleibt für den nächsten Aufruf.
+    /// Processes mono values and returns interleaved stereo values. A single leftover value is kept for the next call.
     public func process(_ input: [Int16]) -> [Int16] {
         var samples = input
         if let pending { samples.insert(pending, at: 0) }
         pending = samples.count % 2 == 1 ? samples.removeLast() : nil
 
-        // Hochpass erster Ordnung, etwa 10 Hz bei 48 kHz.
+        // First-order high-pass filter, about 10 Hz at 48 kHz.
         let factor: Float = 0.9987
         for i in stride(from: 0, to: samples.count, by: 2) {
             let left = Float(samples[i])
@@ -47,7 +47,7 @@ public final class StereoRepair {
         return samples
     }
 
-    /// Wandelt einen 16-Bit-Puffer mit 96 kHz Mono in einen mit 48 kHz Stereo um.
+    /// Converts a 16-bit buffer with 96 kHz mono into one with 48 kHz stereo.
     public func process(_ buffer: CMSampleBuffer) -> CMSampleBuffer? {
         guard let block = CMSampleBufferGetDataBuffer(buffer) else { return nil }
         let length = CMBlockBufferGetDataLength(block)

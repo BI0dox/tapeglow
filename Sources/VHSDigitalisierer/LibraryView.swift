@@ -1,15 +1,16 @@
+import AVFoundation
 import SwiftUI
 import VHSKern
 
-/// Seitenleiste: oben die neue Aufnahme, darunter alle fertigen.
-/// Das Modell wird nicht beobachtet, damit nicht jeder Pegelausschlag die Liste neu aufbaut.
+/// Sidebar: the new recording at the top, all finished ones below.
+/// The model is not observed, so that the list is not rebuilt with every change of the sound level.
 struct SidebarView: View {
     enum Item: Hashable { case capture, recording(URL) }
 
     let model: AppModel
     @ObservedObject var library: LibraryModel
     let page: AppModel.Page
-    /// Sekunden seit Beginn der laufenden Aufnahme.
+    /// Seconds since the running recording began.
     let recordingTime: Int?
 
     var body: some View {
@@ -23,9 +24,12 @@ struct SidebarView: View {
                         recording: recording, title: library.title(of: recording),
                         year: library.info(for: recording).year,
                         thumbnail: library.thumbnails[recording.url],
-                        duration: library.durations[recording.url])
+                        duration: library.durations[recording.url],
+                        // Reading a second video could disturb a running recording.
+                        canPreview: recordingTime == nil,
+                        loadPreview: { await library.preview(of: recording) })
                         .tag(Item.recording(recording.url))
-                        // Während eine Kopie entsteht, bleibt ihre Aufnahme gewählt.
+                        // While a copy is being created, its recording stays selected.
                         .selectionDisabled(library.isExporting && recording.url != library.selection)
                 }
                 if library.visibleRecordings.isEmpty {
@@ -103,14 +107,21 @@ struct RecordingRow: View {
     let year: Int?
     let thumbnail: CGImage?
     let duration: Double?
+    let canPreview: Bool
+    let loadPreview: () async -> AVAsset?
+    @State private var isHovering = false
+    @State private var preview: AVAsset?
+    /// Off if someone has turned off moving pictures in the system settings.
+    @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimatedImages
 
     var body: some View {
         HStack(spacing: 10) {
             ZStack {
                 Color.black
                 if let thumbnail { Image(decorative: thumbnail, scale: 1).resizable().scaledToFit() }
+                if let preview { HoverPreview(movie: preview).accessibilityHidden(true) }
             }
-            .frame(width: 56, height: 42)
+            .frame(width: 80, height: 60)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).lineLimit(2)
@@ -119,6 +130,17 @@ struct RecordingRow: View {
             }
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .task(id: isHovering && canPreview && playsAnimatedImages) {
+            preview = nil
+            guard isHovering, canPreview, playsAnimatedImages else { return }
+            // Not for a pointer that is only passing by.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            let movie = await loadPreview()
+            if !Task.isCancelled { preview = movie }
+        }
     }
 }
 
@@ -140,7 +162,7 @@ struct EnhanceView: View {
         .inspector(isPresented: .constant(true)) {
             options.inspectorColumnWidth(min: 290, ideal: 320, max: 400)
         }
-        // Die Auswertung liest die ganze Datei und soll keine laufende Aufnahme stören.
+        // The analysis reads the whole file and should not disturb a running recording.
         .task(id: "\(recording.url.path)\(recording.date)\(isRecording)") {
             if !isRecording { library.analyze() }
         }
@@ -174,6 +196,20 @@ struct EnhanceView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+            }
+            if library.canEnlarge {
+                Section {
+                    Picker("Larger copy for big TVs", selection: $library.enlargement) {
+                        ForEach(EnhancementStrength.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                } header: {
+                    Text("Larger copy for big TVs")
+                } footer: {
+                    Text("Makes the copy about twice as large, in HD, and sharpens it. It takes longer and needs about twice the space.")
+                        .sectionFooter()
+                }
             }
             Section("Correct by hand") {
                 correction("Brightness", \.brightness)
@@ -283,7 +319,7 @@ struct EnhanceView: View {
     }
 }
 
-/// Zeigt links das Original und rechts die Verbesserung; die Trennlinie lässt sich ziehen.
+/// Shows the original on the left and the enhanced version on the right; the dividing line can be dragged.
 struct ComparisonView: View {
     let comparison: LibraryModel.Comparison?
     @State private var split = 0.5

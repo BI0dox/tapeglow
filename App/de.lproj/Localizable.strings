@@ -107,6 +107,7 @@
 "Find Chapters Again" = "Kapitel neu suchen";
 "Find chapters again?" = "Kapitel neu suchen?";
 "Fix sound from 96 kHz mono sticks" = "Ton von 96-kHz-Mono-Sticks korrigieren";
+"for big TVs" = "für große Fernseher";
 "for phone" = "fürs Handy";
 "For phones and messengers" = "Für Handy und Messenger";
 "Format" = "Format";
@@ -127,6 +128,7 @@
 "Keep Recording" = "Weiter aufnehmen";
 "Keep this scene" = "Diese Szene behalten";
 "Language" = "Sprache";
+"Larger copy for big TVs" = "Größere Kopie für große Fernseher";
 "Later" = "Später";
 "Left" = "Links";
 "Length" = "Länge";
@@ -137,6 +139,7 @@
 "macOS treats a video grabber like a camera with a microphone. Tapeglow only uses it to record your tapes. Your recordings stay on your Mac." = "macOS behandelt einen Video-Grabber wie eine Kamera mit Mikrofon. Tapeglow nutzt ihn nur, um deine Kassetten aufzunehmen. Deine Aufnahmen bleiben auf deinem Mac.";
 "macOS treats the video grabber like a camera with a microphone. Allow both in System Settings, then reopen the app." = "macOS behandelt den Grabber wie eine Kamera mit Mikrofon. Erlaube der App beides in den Systemeinstellungen und starte sie danach neu.";
 "Make sure there is really nothing to see there. Silent title cards can look like empty parts." = "Sieh nach, ob dort wirklich nichts zu sehen ist. Stumme Texttafeln können wie leere Stellen wirken.";
+"Makes the copy about twice as large, in HD, and sharpens it. It takes longer and needs about twice the space." = "Macht die Kopie etwa doppelt so groß, in HD, und schärft sie. Das dauert länger und braucht etwa doppelt so viel Platz.";
 "Maximum" = "Maximal";
 "Month" = "Monat";
 "My Recordings" = "Meine Aufnahmen";

@@ -21,7 +21,7 @@ public enum Quality: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// H.264-Bitrate für ein Bild in PAL-Auflösung.
+    /// H.264 bit rate for a picture in PAL resolution.
     var baseBitRate: Double {
         switch self {
         case .normal: 4_000_000
@@ -44,7 +44,7 @@ public enum PictureAspect: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Seitenverhältnis des angezeigten Bildes; nil, wenn die Pixel quadratisch bleiben sollen.
+    /// Aspect ratio of the displayed picture; nil if the pixels should stay square.
     public var ratio: (width: Int, height: Int)? {
         switch self {
         case .standard: (4, 3)
@@ -53,7 +53,7 @@ public enum PictureAspect: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Form eines einzelnen Pixels, damit ein Bild dieser Größe im gewünschten Verhältnis erscheint.
+    /// Shape of a single pixel, so that a picture of this size appears in the desired aspect ratio.
     public func pixelAspect(width: Int, height: Int) -> (horizontal: Int, vertical: Int) {
         guard let ratio, width > 0, height > 0 else { return (1, 1) }
         let h = ratio.width * height
@@ -93,7 +93,7 @@ public struct RecordingSettings: Sendable {
         return Int(quality.baseBitRate * scale * (codec == .hevc ? 0.65 : 1))
     }
 
-    /// Geschätzte Dateigröße einer Stunde Aufnahme in Bytes.
+    /// Estimated file size of one hour of recording, in bytes.
     public func bytesPerHour(width: Int, height: Int) -> Int64 {
         Int64(videoBitRate(width: width, height: height) + Self.audioBitRate) / 8 * 3600
     }

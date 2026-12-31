@@ -6,7 +6,7 @@ struct PreviewView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         let layer = AVCaptureVideoPreviewLayer(session: session)
-        // Das Seitenverhältnis gibt die umgebende Ansicht vor.
+        // The surrounding view sets the aspect ratio.
         layer.videoGravity = .resize
         let view = NSView()
         view.layer = layer

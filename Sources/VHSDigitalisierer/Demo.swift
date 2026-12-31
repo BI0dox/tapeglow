@@ -3,8 +3,8 @@ import AppKit
 import AVFoundation
 import VHSKern
 
-/// Beispielzustände für Tests und Bilder. Die fertige App enthält sie nicht.
-/// Mit der Umgebungsvariable `VHS_DEMO=aufnahme` startet die App in diesem Zustand, siehe scripts/bilder.sh.
+/// Sample states for tests and pictures. The finished app does not contain them.
+/// With the environment variable `VHS_DEMO=aufnahme` the app starts in that state, see scripts/bilder.sh.
 @MainActor
 enum Demo: String, CaseIterable {
     case ohneGeraet = "ohne-geraet", aufnahme, raender, verbessern, infos, teilen
@@ -15,12 +15,12 @@ enum Demo: String, CaseIterable {
     static func makeModel() -> AppModel {
         guard let current else { return AppModel() }
         let model = AppModel(defaults: UserDefaults(suiteName: "demo-\(UUID().uuidString)")!)
-        do { try current.prepare(model) } catch { fatalError("Beispiel nicht darstellbar: \(error)") }
+        do { try current.prepare(model) } catch { fatalError("Sample cannot be shown: \(error)") }
         return model
     }
 
     func prepare(_ model: AppModel) throws {
-        // Ein eigener Ordner, damit die Seitenleiste nicht den Inhalt von „Filme“ zeigt.
+        // A folder of its own, so that the sidebar does not show the contents of “Movies”.
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("vhs-\(UUID().uuidString)/VHS tapes", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -101,6 +101,7 @@ enum Demo: String, CaseIterable {
                 before: Self.picture(faded: true), after: Self.picture(faded: false))
             library.splits = true
             if self == .korrektur {
+                library.enlargement = .gentle
                 library.setAdjustments(PictureAdjustments(brightness: 0.3, saturation: 0.2, warmth: -0.25))
                 library.cutOut(0...12, of: first)
             }
@@ -109,7 +110,7 @@ enum Demo: String, CaseIterable {
         }
     }
 
-    /// Meldet dem Skript die Fensternummer, sobald das Fenster fertig gezeichnet ist.
+    /// Tells the script the window number as soon as the window is fully drawn.
     func showOff(_ model: AppModel) async {
         try? await Task.sleep(for: .seconds(1))
         guard let window = NSApp.windows.first(where: \.isVisible) else { return }
@@ -148,7 +149,7 @@ enum Demo: String, CaseIterable {
         model.library.page = .enhance
     }
 
-    /// Der Bildschirm der Testrechner ist kleiner als das Fenster. Mit dem Ende der App gilt wieder die alte Größe.
+    /// The screen of the test machines is smaller than the window. The old size returns when the app ends.
     private static func useLargeDisplay() {
         let display = CGMainDisplayID()
         let modes = CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode] ?? []
@@ -166,7 +167,7 @@ enum Demo: String, CaseIterable {
         return nil
     }
 
-    /// Gezeichneter Strand, wahlweise mit den flauen Farben einer alten Kassette.
+    /// A drawn beach, optionally in the faded colors of an old tape.
     static func picture(faded: Bool) -> CGImage {
         let context = CGContext(
             data: nil, width: 768, height: 576, bitsPerComponent: 8, bytesPerRow: 0,

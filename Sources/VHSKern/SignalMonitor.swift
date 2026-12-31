@@ -1,6 +1,6 @@
 import CoreVideo
 
-/// Erkennt das Ende einer Kassette: ein einfarbiges Bild (blau oder schwarz) ohne Ton.
+/// Detects the end of a tape: a picture in a single color (blue or black) without sound.
 public struct SignalMonitor: Sendable {
     public static let silenceThreshold: Float = -45
 
@@ -8,7 +8,7 @@ public struct SignalMonitor: Sendable {
 
     public init() {}
 
-    /// Meldet, wie viele Sekunden schon weder Bild noch Ton kommen.
+    /// Reports for how many seconds there has been neither picture nor sound.
     public mutating func update(pictureIsPlain: Bool, audioLevel: Float?, time: Double) -> Double {
         guard pictureIsPlain, (audioLevel ?? -160) < Self.silenceThreshold else {
             idleSince = nil
@@ -19,9 +19,9 @@ public struct SignalMonitor: Sendable {
         return max(0, time - start)
     }
 
-    /// Prüft im Format 2vuy, ob fast alle Bildpunkte dieselbe Helligkeit haben.
-    /// Eine kleine Einblendung des Rekorders, etwa "STOP", ändert daran nichts.
-    /// Abgeschnittene Ränder zählen nicht mit, sonst fiele ein blaues Bild mit schwarzem Rand nicht auf.
+    /// Checks in the format 2vuy whether almost all pixels have the same brightness.
+    /// A small text inserted by the VCR, such as "STOP", does not change that.
+    /// Cropped borders do not count, otherwise a blue picture with a black border would go unnoticed.
     public static func isPlain(_ buffer: CVPixelBuffer, crop: CropMargins = .none) -> Bool {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
@@ -30,7 +30,7 @@ public struct SignalMonitor: Sendable {
         let height = CVPixelBufferGetHeight(buffer) - crop.top - crop.bottom
         let stride = CVPixelBufferGetBytesPerRow(buffer)
 
-        // Ränder weglassen: Dort liegen Störzeilen vom Umschalten der Videoköpfe.
+        // Leave out the borders: they contain disturbed lines from the switching of the video heads.
         var histogram = [Int](repeating: 0, count: 256)
         for y in Swift.stride(from: height / 16, to: height * 14 / 16, by: 6) {
             let row = base.advanced(by: (y + crop.top) * stride + crop.left * 2).assumingMemoryBound(to: UInt8.self)
@@ -41,7 +41,7 @@ public struct SignalMonitor: Sendable {
         return isPlain(histogram: histogram)
     }
 
-    /// Prüft anhand der Häufigkeit der 256 Helligkeitswerte, ob fast alle beieinanderliegen.
+    /// Checks how often each of the 256 brightness values occurs, to see whether almost all are close together.
     static func isPlain(histogram: [Int]) -> Bool {
         let total = histogram.reduce(0, +)
         guard total > 0 else { return false }

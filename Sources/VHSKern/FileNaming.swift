@@ -1,7 +1,7 @@
 import Foundation
 
 public enum FileNaming {
-    /// Macht aus einem Kassettentitel einen gültigen Dateinamen ohne Endung.
+    /// Turns the title of a tape into a valid file name without extension.
     public static func baseName(title: String, date: Date, timeZone: TimeZone = .current) -> String {
         let forbidden = CharacterSet(charactersIn: "/:\\").union(.controlCharacters).union(.newlines)
         var name = title.components(separatedBy: forbidden).joined(separator: "-")
@@ -14,13 +14,13 @@ public enum FileNaming {
             formatter.dateFormat = "yyyy-MM-dd HH.mm"
             return "VHS \(formatter.string(from: date))"
         }
-        // Dateinamen dürfen auf APFS 255 Bytes lang sein; Platz für Zähler und Endung lassen.
+        // File names on APFS can be 255 bytes long; leave room for counter and extension.
         while name.utf8.count > 200 { name.removeLast() }
         return name
     }
 
-    /// Freier Name für ein neues Video. Meidet auch Namen gelöschter Videos, zu denen es noch
-    /// Archivangaben gibt; sonst bekäme das neue Video fremde Angaben.
+    /// A free name for a new video. Also avoids names of deleted videos that still have
+    /// details in the archive; the new video would otherwise get the details of another one.
     public static func freeVideoURL(in folder: URL, baseName: String) -> URL {
         let archive = ArchiveStore(folder: folder)
         return freeURL(in: folder, baseName: baseName) {
@@ -28,7 +28,7 @@ public enum FileNaming {
         }
     }
 
-    /// Liefert eine Adresse im Ordner, die noch keine Datei belegt.
+    /// Returns a URL in the folder that no file uses yet.
     public static func freeURL(
         in folder: URL, baseName: String, fileExtension: String = "mp4",
         exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }

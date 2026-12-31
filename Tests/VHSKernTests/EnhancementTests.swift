@@ -12,7 +12,7 @@ final class EnhancementTests: XCTestCase {
 
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
-    // MARK: Bild
+    // MARK: Picture
 
     func testCalmsNoiseButKeepsPicture() throws {
         for strength in [EnhancementStrength.gentle, .strong] {
@@ -74,7 +74,7 @@ final class EnhancementTests: XCTestCase {
         XCTAssertEqual(try corrected(PictureAdjustments(saturation: 1)), [128, 128, 16, 126, 235])
     }
 
-    // MARK: Auswertung
+    // MARK: Analysis
 
     func testFindsFilmsBetweenBlankParts() {
         let blank: (Double) -> Bool = { $0 < 10 || (100...110).contains($0) || $0 == 150 || $0 > 190 }
@@ -95,10 +95,10 @@ final class EnhancementTests: XCTestCase {
         XCTAssertEqual(PCM.limited(-0.5), -0.5)
     }
 
-    // MARK: Ganze Datei
+    // MARK: Whole file
 
     func testAnalyzesAndExportsBothFilms() async throws {
-        // 6 s leer, 10 s Film, 10 s leer, 10 s Film, 6 s leer.
+        // 6 s empty, 10 s film, 10 s empty, 10 s film, 6 s empty.
         let isBlank: (Double) -> Bool = { $0 < 6 || (16..<26).contains($0) || $0 >= 36 }
         let source = folder.appendingPathComponent("kassette.mp4")
         try await record(to: source, seconds: 42, isBlank: isBlank)
@@ -127,7 +127,7 @@ final class EnhancementTests: XCTestCase {
             let audio = try await asset.loadTracks(withMediaType: .audio)
             XCTAssertEqual(audio.count, 1)
         }
-        XCTAssertEqual(try Data(contentsOf: source), original, "Das Original muss unverändert bleiben")
+        XCTAssertEqual(try Data(contentsOf: source), original, "The original has to stay unchanged")
 
         let pair = try await RecordingExporter.comparison(source, at: 10, strength: .gentle, tones: analysis.tones)
         let images = try XCTUnwrap(pair)
@@ -198,17 +198,45 @@ final class EnhancementTests: XCTestCase {
         let tracks = try await asset.loadTracks(withMediaType: .video)
         let formats = try await XCTUnwrap(tracks.first).load(.formatDescriptions)
         let size = CMVideoFormatDescriptionGetDimensions(try XCTUnwrap(formats.first))
-        // Die Quelle hat 180 × 144 Pixel und soll 4:3 zeigen.
+        // The source has 180 × 144 pixels and should show 4:3.
         XCTAssertEqual([size.width, size.height], [192, 144])
         let items = try await asset.load(.metadata)
         let titles = AVMetadataItem.metadataItems(from: items, filteredByIdentifier: .commonIdentifierTitle)
         let title = try await titles.first?.load(.stringValue)
         XCTAssertEqual(title, "Ostsee")
-        // MP4 führt das Datum als eigenes Feld, nicht als QuickTime-Aufnahmedatum.
+        // MP4 has a separate field for the date, not the QuickTime recording date.
         let dates = AVMetadataItem.metadataItems(
             from: items, filteredByIdentifier: AVMetadataIdentifier(rawValue: "uiso/date"))
         let stored = try await dates.first?.load(.stringValue)
         XCTAssertEqual(stored?.prefix(10), "1994-07-03")
+    }
+
+    func testCopyForBigTelevisions() async throws {
+        let source = folder.appendingPathComponent("tape.mp4")
+        try await record(to: source, seconds: 4) { _ in false }
+        let target = folder.appendingPathComponent("large.mp4")
+        try await RecordingExporter.export(
+            source, range: 0...4, options: ExportOptions(strength: .gentle, enlargement: .gentle), to: target)
+        let asset = AVURLAsset(url: target)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let loaded = try await XCTUnwrap(tracks.first).load(.formatDescriptions)
+        let format = try XCTUnwrap(loaded.first)
+        let size = CMVideoFormatDescriptionGetDimensions(format)
+        XCTAssertEqual([size.width, size.height], [576, 432])
+        // Without a description, players would guess the colors of HD.
+        XCTAssertEqual(
+            CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_YCbCrMatrix) as? String,
+            kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4 as String)
+        let duration = try await asset.load(.duration).seconds
+        XCTAssertEqual(duration, 4, accuracy: 0.3)
+        let sound = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(sound.count, 1)
+
+        let small = try await RecordingExporter.comparison(source, at: 2, strength: .off, tones: .full)
+        let large = try await RecordingExporter.comparison(source, at: 2, strength: .off, tones: .full, enlargement: .gentle)
+        let (before, after) = try (XCTUnwrap(small).after, XCTUnwrap(large).after)
+        XCTAssertEqual([after.width, after.height], [576, 432])
+        XCTAssertEqual(try brightness(after), try brightness(before), accuracy: 2)
     }
 
     func testFindsChapterAtNewScene() async throws {
@@ -221,6 +249,28 @@ final class EnhancementTests: XCTestCase {
         XCTAssertEqual(analysis.chapters.count, 2)
         XCTAssertEqual(analysis.chapters.first?.time, 0)
         XCTAssertEqual(analysis.chapters.last?.time ?? 0, 31, accuracy: 0.3)
+    }
+
+    func testPreviewSkipsEmptyPartsAndSnow() async throws {
+        let source = folder.appendingPathComponent("preview.mp4")
+        // Black until second 20, snow from second 60 on, with a moving picture in between.
+        try await record(to: source, seconds: 90, luma: { x, y, time in
+            if time < 20 { return 16 }
+            return time >= 60 ? .random(in: 16...235) : UInt8(30 + (x + y + Int(time * 5) * 7) % 140)
+        })
+        let asset = AVURLAsset(url: source)
+        let scenes = try await PreviewScenes.find(in: asset)
+        XCTAssertEqual(scenes.count, 3)
+        for scene in scenes {
+            XCTAssertGreaterThanOrEqual(scene.lowerBound, 19)
+            XCTAssertLessThanOrEqual(scene.upperBound, 61)
+        }
+        let joined = try await PreviewScenes.movie(of: asset, scenes: scenes)
+        let movie = try XCTUnwrap(joined)
+        let duration = try await movie.load(.duration).seconds
+        XCTAssertEqual(duration, 15, accuracy: 0.1)
+        let sound = try await movie.loadTracks(withMediaType: .audio)
+        XCTAssertTrue(sound.isEmpty)
     }
 
     func testReadsDateInPicture() async throws {
@@ -245,14 +295,14 @@ final class EnhancementTests: XCTestCase {
         task.cancel()
         do {
             try await task.value
-            XCTFail("Der Abbruch muss einen Fehler liefern")
+            XCTFail("Canceling has to throw an error")
         } catch is CancellationError {}
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
 
-    // MARK: Hilfen
+    // MARK: Helpers
 
-    /// Kleines Bild und wenige Bilder pro Sekunde, damit der Test schnell bleibt.
+    /// A small picture and few pictures per second, so that the test stays fast.
     private func record(to url: URL, seconds: Int, isBlank: (Double) -> Bool) async throws {
         let rate = 5
         let blank = try buffer { _, _ in 30 }

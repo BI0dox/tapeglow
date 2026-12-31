@@ -1,6 +1,6 @@
 import AVFoundation
 
-/// Verbindet Grabber, Vorschau und Aufnahme.
+/// Connects grabber, preview and recording.
 public final class CaptureEngine: NSObject, @unchecked Sendable {
     public struct Status: Sendable {
         public var isRunning = false
@@ -11,20 +11,20 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         public var width = 0
         public var height = 0
         public var framesPerSecond: Double = 0
-        /// Pegel in dB je Kanal; leer, wenn kein Ton ankommt.
+        /// Level in dB for each channel; empty if there is no sound.
         public var audioLevels: [Float] = []
         public var hasPicture = false
         /// The picture has a single color, like the blue or black one of a grabber without a signal.
         public var isPicturePlain = false
-        /// Ein Tongerät ist gewählt, liefert aber seit über zwei Sekunden nichts.
+        /// A sound device is selected but has delivered nothing for more than two seconds.
         public var isAudioMissing = false
-        /// Sekunden ohne Bild und Ton.
+        /// Seconds without picture and sound.
         public var idleSeconds: Double = 0
 
         public init() {}
     }
 
-    /// Was in einer fertigen Aufnahme fehlt.
+    /// What is missing from a finished recording.
     public struct Losses: Sendable, Equatable {
         public var frames: Int
         public var audioSeconds: Double
@@ -34,7 +34,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
             self.audioSeconds = audioSeconds
         }
 
-        /// Hinweis in Worten; nil, wenn nichts Hörbares oder Sichtbares fehlt.
+        /// A note in words; nil if nothing audible or visible is missing.
         public var summary: String? {
             var parts: [String] = []
             if frames >= 5 { parts.append(String(localized: "\(frames) frames")) }
@@ -50,19 +50,19 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
 
     public enum Event: Sendable {
         case finished(URL, Losses)
-        /// Die Aufnahme ist mit einem Fehler zu Ende gegangen.
+        /// The recording ended with an error.
         case failed(String)
-        /// Der Grabber macht Probleme; eine laufende Aufnahme meldet ihr Ende gesondert.
+        /// The grabber is causing problems; a running recording reports its end separately.
         case problem(String)
         case connectionLost(String)
         case devicesChanged
-        /// Ergebnis von `detectBorders`; nil, wenn das Bild zu dunkel war.
+        /// Result of `detectBorders`; nil if the picture was too dark.
         case bordersDetected(CropMargins?)
         case deviceLost(String)
     }
 
     public let session = AVCaptureSession()
-    /// Wird auf dem Main Thread aufgerufen.
+    /// Called on the main thread.
     public var onEvent: ((Event) -> Void)?
 
     private let sessionQueue = DispatchQueue(label: "vhs.session")
@@ -74,10 +74,10 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
     private let lock = NSLock()
     private var currentStatus = Status()
 
-    // Nur auf sessionQueue:
+    // Only on sessionQueue:
     private var activeDeviceIDs: Set<String> = []
 
-    // Nur auf dataQueue:
+    // Only on dataQueue:
     private struct Request { let url: URL; let settings: RecordingSettings; let requestedAt: Double }
     private var request: Request?
     private var writer: RecordingWriter?
@@ -101,7 +101,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
-    // MARK: Geräte
+    // MARK: Devices
 
     public static func videoDevices() -> [DeviceInfo] {
         let external = AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified)
@@ -118,7 +118,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
     }
 
     private static func info(_ device: AVCaptureDevice) -> DeviceInfo {
-        // Core Audio und AVFoundation melden den Anschluss als Vierzeichen-Code "usb ".
+        // Core Audio and AVFoundation report the connection as the four-character code "usb ".
         DeviceInfo(id: device.uniqueID, name: device.localizedName, isUSB: device.transportType == 0x7573_6220)
     }
 
@@ -159,16 +159,16 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         var copy = currentStatus
         let gap = CACurrentMediaTime() - lastFrameTime
         copy.hasPicture = copy.isRunning && copy.width > 0 && gap < 1
-        // Manche Grabber schicken ohne Signal gar keine Bilder mehr.
+        // Some grabbers send no pictures at all when there is no signal.
         if copy.isRunning, gap > 1 { copy.idleSeconds = max(copy.idleSeconds, gap) }
-        // Ohne neue Daten bliebe sonst der letzte Pegel stehen und verhinderte den automatischen Stopp.
+        // Without new data, the last level would stay and prevent the automatic stop.
         let audioGap = CACurrentMediaTime() - lastAudioTime
         copy.audioLevels = copy.isRunning && audioGap < 1 ? copy.audioLevels : []
         copy.isAudioMissing = copy.isRunning && expectsAudio && audioGap > 2
         return copy
     }
 
-    /// Unter `lock` gelesen und geschrieben.
+    /// Read and written under `lock`.
     private var lastFrameTime = 0.0
     private var lastAudioTime = 0.0
     private var expectsAudio = false
@@ -183,9 +183,9 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         DispatchQueue.main.async { self.onEvent?(event) }
     }
 
-    // MARK: Vorschau
+    // MARK: Preview
 
-    /// - Parameter formatIndex: Index aus `formats(ofDevice:)`; nil wählt das beste Format für `standard`.
+    /// - Parameter formatIndex: Index from `formats(ofDevice:)`; nil chooses the best format for `standard`.
     public func configure(videoID: String?, audioID: String?, formatIndex: Int?, standard: TapeStandard) {
         sessionQueue.async {
             self.configureNow(videoID: videoID, audioID: audioID, formatIndex: formatIndex, standard: standard)
@@ -225,7 +225,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
             if session.canAddOutput(videoOutput) { session.addOutput(videoOutput) }
 
             if let audioID, let audioDevice = AVCaptureDevice(uniqueID: audioID) {
-                // Auch ohne Zugriff als gewählt merken: Dann bricht eine Aufnahme mit Hinweis ab, statt stumm zu laufen.
+                // Remember it as selected even without access: a recording then stops with a message instead of running silently.
                 dataQueue.sync { hasAudioDevice = true }
                 let audioInput = try? AVCaptureDeviceInput(device: audioDevice)
                 if let audioInput, session.canAddInput(audioInput) {
@@ -243,7 +243,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
                 }
             }
 
-            // Die Sperre muss bis nach startRunning halten, sonst stellt die Session das Format wieder um.
+            // The lock has to last until after startRunning, otherwise the session changes the format back.
             try device.lockForConfiguration()
             let formats = Self.captureFormats(device)
             let wanted = formatIndex.flatMap { index in formats.first { $0.index == index } }
@@ -286,7 +286,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
 
     public func setStereoRepair(_ enabled: Bool) {
         dataQueue.async {
-            // Während der Aufnahme darf sich das Tonformat nicht ändern.
+            // The sound format must not change during a recording.
             guard self.writer == nil else { return }
             self.repairEnabled = enabled
             self.audioFormat = nil
@@ -294,12 +294,12 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Beobachtet etwa zwei Sekunden lang das Bild und meldet dann `bordersDetected`.
+    /// Watches the picture for about two seconds and then reports `bordersDetected`.
     public func detectBorders() {
         dataQueue.async { self.borderDetector = BorderDetector() }
     }
 
-    // MARK: Aufnahme
+    // MARK: Recording
 
     public func startRecording(to url: URL, settings: RecordingSettings) {
         dataQueue.async {
@@ -321,7 +321,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         dataQueue.async { self.finish(error: nil) }
     }
 
-    /// Nur auf dataQueue.
+    /// Only on dataQueue.
     private func finish(error: Error?) {
         let hadRequest = request != nil
         request = nil
@@ -344,7 +344,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Nur auf dataQueue. Legt die Datei an, sobald Bild- und Tonformat bekannt sind.
+    /// Only on dataQueue. Creates the file as soon as the picture and sound formats are known.
     private func beginWritingIfReady(video: CMSampleBuffer) throws {
         guard let request, writer == nil, let format = CMSampleBufferGetFormatDescription(video) else { return }
         if hasAudioDevice, audioFormat == nil {
@@ -356,7 +356,7 @@ public final class CaptureEngine: NSObject, @unchecked Sendable {
         self.request = nil
     }
 
-    // MARK: Meldungen
+    // MARK: Notifications
 
     @objc private func deviceConnected(_ note: Notification) { emit(.devicesChanged) }
 

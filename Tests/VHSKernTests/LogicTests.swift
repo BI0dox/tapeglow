@@ -94,14 +94,14 @@ final class LogicTests: XCTestCase {
 
     func testStereoRepairSplitsChannelsAcrossBuffersAndRemovesOffset() throws {
         let repair = try XCTUnwrap(StereoRepair())
-        // Links ein Ton auf einem Versatz von 1000, rechts nur Versatz.
+        // On the left a sound with an offset of 1000, on the right only an offset.
         var mono: [Int16] = []
         for i in 0..<48_000 {
             let phase = Double(i) / 48_000 * 2 * Double.pi * 440
             mono.append(Int16(1000 + 8000 * sin(phase)))
             mono.append(1000)
         }
-        // Ungerade Puffergrößen dürfen die Kanäle nicht vertauschen.
+        // Odd buffer sizes must not swap the channels.
         var stereo = repair.process(Array(mono[0..<1001]))
         stereo += repair.process(Array(mono[1001...]))
         XCTAssertEqual(stereo.count, mono.count)

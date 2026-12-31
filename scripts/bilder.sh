@@ -1,6 +1,6 @@
 #!/bin/bash
-# Fotografiert die App mit Beispieldaten: scripts/bilder.sh Zielordner
-# Nur ein echtes Fenster zeigt Symbolleiste und Glas so, wie macOS sie zeichnet.
+# Takes pictures of the app with sample data: scripts/bilder.sh target-folder
+# Only a real window shows the toolbar and the glass the way macOS draws them.
 set -euo pipefail
 target="$(mkdir -p "$1" && cd "$1" && pwd)"
 # With reduced transparency, as on the CI machines, a background shining through the sidebar stays hidden.
@@ -15,13 +15,13 @@ app="build/Tapeglow Demo.app"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-shoot() { # Zustand, Dateiname, Sprache
+shoot() { # state, file name, language
     local state="$1" name="$2" language="${3:-en}"
     rm -f "$work/fenster"
     VHS_DEMO="$state" VHS_DEMO_FENSTER="$work/fenster" "$app/Contents/MacOS/VHSDigitalisierer" -AppleLanguages "($language)" &
     local pid=$!
     for _ in $(seq 80); do [[ -s "$work/fenster" ]] && break; sleep 0.5; done
-    [[ -s "$work/fenster" ]] || { echo "Kein Fenster für $state"; kill $pid; return 1; }
+    [[ -s "$work/fenster" ]] || { echo "No window for $state"; kill $pid; return 1; }
     screencapture -x -o "-l$(cat "$work/fenster")" "$target/$name.png"
     kill $pid
     wait $pid 2>/dev/null || true

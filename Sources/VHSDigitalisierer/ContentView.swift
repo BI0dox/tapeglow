@@ -111,7 +111,7 @@ struct CaptureView: View {
 }
 
 extension View {
-    /// Schwebende Bedienleiste: Liquid Glass ab macOS 26, davor das übliche durchscheinende Material.
+    /// Floating control bar: Liquid Glass from macOS 26 on, the usual translucent material before that.
     @ViewBuilder func floatingBar() -> some View {
         if #available(macOS 26, *) {
             glassEffect(.regular, in: .capsule)
@@ -121,7 +121,7 @@ extension View {
     }
 }
 
-/// Markiert rot, was wegfällt. Während der Aufnahme ist nur noch der Ausschnitt zu sehen.
+/// Marks in red what will be cut off. During a recording, only the remaining part is visible.
 struct CropOverlay: View {
     let crop: CropMargins
     let width: Int
@@ -391,7 +391,7 @@ struct SettingsPanel: View {
 }
 
 extension Text {
-    /// Erklärung unter einem Formularabschnitt. Ohne Ausrichtung setzt macOS sie rechtsbündig.
+    /// Explanation below a form section. Without an alignment, macOS sets it flush right.
     func sectionFooter() -> some View {
         font(.caption).foregroundStyle(.secondary)
             .multilineTextAlignment(.leading)
@@ -430,7 +430,7 @@ enum Format {
     }
 
     static func picture(width: Int, height: Int, rate: String) -> String {
-        // Als Text eingesetzt, weil Zahlen in übersetzten Texten Tausenderpunkte bekommen.
+        // Inserted as text, because numbers in translated texts get thousands separators.
         let size = "\(width) × \(height)"
         return String(localized: "\(size), \(rate) fps")
     }
