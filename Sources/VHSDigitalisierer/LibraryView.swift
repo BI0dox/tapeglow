@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import VHSKern
 
@@ -23,7 +24,10 @@ struct SidebarView: View {
                         recording: recording, title: library.title(of: recording),
                         year: library.info(for: recording).year,
                         thumbnail: library.thumbnails[recording.url],
-                        duration: library.durations[recording.url])
+                        duration: library.durations[recording.url],
+                        // Reading a second video could disturb a running recording.
+                        canPreview: recordingTime == nil,
+                        loadPreview: { await library.preview(of: recording) })
                         .tag(Item.recording(recording.url))
                         // Während eine Kopie entsteht, bleibt ihre Aufnahme gewählt.
                         .selectionDisabled(library.isExporting && recording.url != library.selection)
@@ -103,14 +107,21 @@ struct RecordingRow: View {
     let year: Int?
     let thumbnail: CGImage?
     let duration: Double?
+    let canPreview: Bool
+    let loadPreview: () async -> AVAsset?
+    @State private var isHovering = false
+    @State private var preview: AVAsset?
+    /// Off if someone has turned off moving pictures in the system settings.
+    @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimatedImages
 
     var body: some View {
         HStack(spacing: 10) {
             ZStack {
                 Color.black
                 if let thumbnail { Image(decorative: thumbnail, scale: 1).resizable().scaledToFit() }
+                if let preview { HoverPreview(movie: preview).accessibilityHidden(true) }
             }
-            .frame(width: 56, height: 42)
+            .frame(width: 80, height: 60)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).lineLimit(2)
@@ -119,6 +130,17 @@ struct RecordingRow: View {
             }
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .task(id: isHovering && canPreview && playsAnimatedImages) {
+            preview = nil
+            guard isHovering, canPreview, playsAnimatedImages else { return }
+            // Not for a pointer that is only passing by.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            let movie = await loadPreview()
+            if !Task.isCancelled { preview = movie }
+        }
     }
 }
 
@@ -174,6 +196,20 @@ struct EnhanceView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+            }
+            if library.canEnlarge {
+                Section {
+                    Picker("Larger copy for big TVs", selection: $library.enlargement) {
+                        ForEach(EnhancementStrength.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                } header: {
+                    Text("Larger copy for big TVs")
+                } footer: {
+                    Text("Makes the copy about twice as large, in HD, and sharpens it. It takes longer and needs about twice the space.")
+                        .sectionFooter()
+                }
             }
             Section("Correct by hand") {
                 correction("Brightness", \.brightness)

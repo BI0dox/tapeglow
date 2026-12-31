@@ -211,6 +211,34 @@ final class EnhancementTests: XCTestCase {
         XCTAssertEqual(stored?.prefix(10), "1994-07-03")
     }
 
+    func testCopyForBigTelevisions() async throws {
+        let source = folder.appendingPathComponent("tape.mp4")
+        try await record(to: source, seconds: 4) { _ in false }
+        let target = folder.appendingPathComponent("large.mp4")
+        try await RecordingExporter.export(
+            source, range: 0...4, options: ExportOptions(strength: .gentle, enlargement: .gentle), to: target)
+        let asset = AVURLAsset(url: target)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let loaded = try await XCTUnwrap(tracks.first).load(.formatDescriptions)
+        let format = try XCTUnwrap(loaded.first)
+        let size = CMVideoFormatDescriptionGetDimensions(format)
+        XCTAssertEqual([size.width, size.height], [576, 432])
+        // Without a description, players would guess the colors of HD.
+        XCTAssertEqual(
+            CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_YCbCrMatrix) as? String,
+            kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4 as String)
+        let duration = try await asset.load(.duration).seconds
+        XCTAssertEqual(duration, 4, accuracy: 0.3)
+        let sound = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(sound.count, 1)
+
+        let small = try await RecordingExporter.comparison(source, at: 2, strength: .off, tones: .full)
+        let large = try await RecordingExporter.comparison(source, at: 2, strength: .off, tones: .full, enlargement: .gentle)
+        let (before, after) = try (XCTUnwrap(small).after, XCTUnwrap(large).after)
+        XCTAssertEqual([after.width, after.height], [576, 432])
+        XCTAssertEqual(try brightness(after), try brightness(before), accuracy: 2)
+    }
+
     func testFindsChapterAtNewScene() async throws {
         let source = folder.appendingPathComponent("scenes.mp4")
         // A dark scene, and from second 31 on a bright one.
@@ -221,6 +249,28 @@ final class EnhancementTests: XCTestCase {
         XCTAssertEqual(analysis.chapters.count, 2)
         XCTAssertEqual(analysis.chapters.first?.time, 0)
         XCTAssertEqual(analysis.chapters.last?.time ?? 0, 31, accuracy: 0.3)
+    }
+
+    func testPreviewSkipsEmptyPartsAndSnow() async throws {
+        let source = folder.appendingPathComponent("preview.mp4")
+        // Black until second 20, snow from second 60 on, with a moving picture in between.
+        try await record(to: source, seconds: 90, luma: { x, y, time in
+            if time < 20 { return 16 }
+            return time >= 60 ? .random(in: 16...235) : UInt8(30 + (x + y + Int(time * 5) * 7) % 140)
+        })
+        let asset = AVURLAsset(url: source)
+        let scenes = try await PreviewScenes.find(in: asset)
+        XCTAssertEqual(scenes.count, 3)
+        for scene in scenes {
+            XCTAssertGreaterThanOrEqual(scene.lowerBound, 19)
+            XCTAssertLessThanOrEqual(scene.upperBound, 61)
+        }
+        let joined = try await PreviewScenes.movie(of: asset, scenes: scenes)
+        let movie = try XCTUnwrap(joined)
+        let duration = try await movie.load(.duration).seconds
+        XCTAssertEqual(duration, 15, accuracy: 0.1)
+        let sound = try await movie.loadTracks(withMediaType: .audio)
+        XCTAssertTrue(sound.isEmpty)
     }
 
     func testReadsDateInPicture() async throws {

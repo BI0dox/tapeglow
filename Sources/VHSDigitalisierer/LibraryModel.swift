@@ -38,6 +38,14 @@ final class LibraryModel: ObservableObject {
     @Published var strength: EnhancementStrength {
         didSet { defaults.set(strength.rawValue, forKey: "strength"); updateComparison() }
     }
+    /// Whether copies become larger for big televisions, and how much they are sharpened.
+    @Published var enlargement: EnhancementStrength {
+        didSet { defaults.set(enlargement.rawValue, forKey: "enlargement"); updateComparison() }
+    }
+    /// False for videos that are already in HD.
+    var canEnlarge: Bool {
+        comparison.map { RecordingExporter.canEnlarge(width: $0.before.width, height: $0.before.height) } ?? true
+    }
     @Published var trims: Bool { didSet { defaults.set(trims, forKey: "trims") } }
     @Published var splits = false
     /// Corrections by hand for the selected recording.
@@ -68,6 +76,7 @@ final class LibraryModel: ObservableObject {
     /// Told about each change of details, such as title, photo or chapters.
     var onDetailsChange: (URL) -> Void = { _ in }
 
+    private var previewScenes: [Recording: [ClosedRange<Double>]] = [:]
     private let defaults: UserDefaults
     private var analysisTask: Task<Void, Never>?
     private var comparisonTask: Task<Void, Never>?
@@ -78,6 +87,7 @@ final class LibraryModel: ObservableObject {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         strength = defaults.string(forKey: "strength").flatMap(EnhancementStrength.init) ?? .gentle
+        enlargement = defaults.string(forKey: "enlargement").flatMap(EnhancementStrength.init) ?? .off
         trims = defaults.object(forKey: "trims") as? Bool ?? true
         enhancesCut = defaults.object(forKey: "enhancesCut") as? Bool ?? true
         raisesVolume = defaults.object(forKey: "raisesVolume") as? Bool ?? true
@@ -409,12 +419,28 @@ final class LibraryModel: ObservableObject {
                 guard let duration = try? await asset.load(.duration).seconds,
                       recordings.contains(recording) else { continue }
                 durations[url] = duration
-                let generator = AVAssetImageGenerator(asset: asset)
-                generator.maximumSize = CGSize(width: 160, height: 120)
-                generator.appliesPreferredTrackTransform = true
-                let time = CMTime(seconds: min(duration * 0.3, 120), preferredTimescale: 600)
-                if let image = try? await generator.image(at: time).image, recordings.contains(recording) { thumbnails[url] = image }
+                if let image = await PreviewScenes.still(of: asset, duration: duration), recordings.contains(recording) {
+                    thumbnails[url] = image
+                }
             }
+        }
+    }
+
+    /// Short scenes from the whole recording, without sound. The first time, finding them takes a moment.
+    func preview(of recording: Recording) async -> AVAsset? {
+        let asset = AVURLAsset(url: recording.url)
+        do {
+            let scenes: [ClosedRange<Double>]
+            if let known = previewScenes[recording] {
+                scenes = known
+            } else {
+                scenes = try await PreviewScenes.find(in: asset)
+                previewScenes[recording] = scenes
+            }
+            return try await PreviewScenes.movie(of: asset, scenes: scenes)
+        } catch {
+            // The still picture simply stays.
+            return nil
         }
     }
 
@@ -474,12 +500,13 @@ final class LibraryModel: ObservableObject {
         let tones = analysis?.tones ?? .full
         let position = position
         let adjustments = adjustments
+        let enlargement = enlargement
         comparisonTask = Task {
             // Beim Ziehen am Regler nicht für jeden Zwischenwert rechnen.
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled, let duration = try? await AVURLAsset(url: url).load(.duration).seconds else { return }
             let pair = try? await RecordingExporter.comparison(
-                url, at: duration * position, strength: strength, tones: tones, adjustments: adjustments)
+                url, at: duration * position, strength: strength, tones: tones, adjustments: adjustments, enlargement: enlargement)
             guard !Task.isCancelled, let pair else { return }
             comparison = Comparison(before: pair.before, after: pair.after)
         }
@@ -527,8 +554,9 @@ final class LibraryModel: ObservableObject {
     func export() {
         guard analysis != nil else { return }
         let films = films
+        let single = enlargement != .off && canEnlarge ? String(localized: "for big TVs") : String(localized: "enhanced")
         export(films, enhanced: true) { index in
-            films.count > 1 ? String(localized: "Part \(index + 1)") : String(localized: "enhanced")
+            films.count > 1 ? String(localized: "Part \(index + 1)") : single
         }
     }
 
@@ -557,8 +585,11 @@ final class LibraryModel: ObservableObject {
             options.tones = analysis.tones
             options.adjustments = adjustments
             options.gain = raisesVolume ? analysis.gain : 1
+            options.enlargement = canEnlarge ? enlargement : .off
         }
-        run(recording, films: films, size: recording.size, options: options, suffix: suffix) { [weak self] in
+        let size = options.enlargement == .off ? recording.size
+            : ExportOptions.enlargedSize(ofFile: recording.size, seconds: durations[recording.url] ?? 0)
+        run(recording, films: films, size: size, options: options, suffix: suffix) { [weak self] in
             if self?.selection == recording.url { self?.results = $0 }
         }
     }

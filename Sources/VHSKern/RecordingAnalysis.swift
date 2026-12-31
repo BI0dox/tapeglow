@@ -206,9 +206,7 @@ public struct RecordingAnalysis: Sendable {
         return drawn ? SceneFinder.profile(rgba: pixels) : nil
     }
 
-    private static func grayHistogram(_ image: CGImage) -> [Int]? {
-        let width = 64
-        let height = 48
+    static func grayPixels(_ image: CGImage, width: Int, height: Int) -> [UInt8]? {
         var pixels = [UInt8](repeating: 0, count: width * height)
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(
@@ -217,7 +215,13 @@ public struct RecordingAnalysis: Sendable {
             context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        guard drawn else { return nil }
+        return drawn ? pixels : nil
+    }
+
+    static func grayHistogram(_ image: CGImage) -> [Int]? {
+        let width = 64
+        let height = 48
+        guard let pixels = grayPixels(image, width: width, height: height) else { return nil }
         var histogram = [Int](repeating: 0, count: 256)
         // Ränder weglassen, wie bei der Erkennung während der Aufnahme.
         for y in 4..<(height - 6) {

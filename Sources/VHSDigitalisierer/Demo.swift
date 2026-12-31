@@ -101,6 +101,7 @@ enum Demo: String, CaseIterable {
                 before: Self.picture(faded: true), after: Self.picture(faded: false))
             library.splits = true
             if self == .korrektur {
+                library.enlargement = .gentle
                 library.setAdjustments(PictureAdjustments(brightness: 0.3, saturation: 0.2, warmth: -0.25))
                 library.cutOut(0...12, of: first)
             }
