@@ -211,6 +211,34 @@ final class EnhancementTests: XCTestCase {
         XCTAssertEqual(stored?.prefix(10), "1994-07-03")
     }
 
+    func testCopyForBigTelevisions() async throws {
+        let source = folder.appendingPathComponent("tape.mp4")
+        try await record(to: source, seconds: 4) { _ in false }
+        let target = folder.appendingPathComponent("large.mp4")
+        try await RecordingExporter.export(
+            source, range: 0...4, options: ExportOptions(strength: .gentle, enlargement: .gentle), to: target)
+        let asset = AVURLAsset(url: target)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let loaded = try await XCTUnwrap(tracks.first).load(.formatDescriptions)
+        let format = try XCTUnwrap(loaded.first)
+        let size = CMVideoFormatDescriptionGetDimensions(format)
+        XCTAssertEqual([size.width, size.height], [576, 432])
+        // Without a description, players would guess the colors of HD.
+        XCTAssertEqual(
+            CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_YCbCrMatrix) as? String,
+            kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4 as String)
+        let duration = try await asset.load(.duration).seconds
+        XCTAssertEqual(duration, 4, accuracy: 0.3)
+        let sound = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(sound.count, 1)
+
+        let small = try await RecordingExporter.comparison(source, at: 2, strength: .off, tones: .full)
+        let large = try await RecordingExporter.comparison(source, at: 2, strength: .off, tones: .full, enlargement: .gentle)
+        let (before, after) = try (XCTUnwrap(small).after, XCTUnwrap(large).after)
+        XCTAssertEqual([after.width, after.height], [576, 432])
+        XCTAssertEqual(try brightness(after), try brightness(before), accuracy: 2)
+    }
+
     func testFindsChapterAtNewScene() async throws {
         let source = folder.appendingPathComponent("scenes.mp4")
         // A dark scene, and from second 31 on a bright one.

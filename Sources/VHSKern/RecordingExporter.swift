@@ -8,6 +8,8 @@ public struct ExportOptions: Sendable {
     public var gain: Float
     /// Kleine Datei mit quadratischen Pixeln, die Handys und Messenger sicher abspielen.
     public var isCompact: Bool
+    /// How much a copy in HD for big televisions is sharpened. `off` keeps the size.
+    public var enlargement: EnhancementStrength
     public var title: String?
     public var date: Date?
 
@@ -19,12 +21,22 @@ public struct ExportOptions: Sendable {
         Int64(seconds * Double(compactVideoBitRate + compactAudioBitRate) / 8)
     }
 
+    /// A larger picture needs more data, but not in proportion, since it shows no more detail.
+    static func enlargedBitRate(_ rate: Int) -> Int { min(25_000_000, max(minimumEnlargedBitRate, rate * 2)) }
+    private static let minimumEnlargedBitRate = 8_000_000
+
+    /// Estimated size of an enlarged copy.
+    public static func enlargedSize(ofFile size: Int64, seconds: Double) -> Int64 {
+        max(size * 2, Int64(seconds * Double(minimumEnlargedBitRate + RecordingSettings.audioBitRate) / 8))
+    }
+
     public init(
         strength: EnhancementStrength = .off, tones: ToneRange = .full, adjustments: PictureAdjustments = .neutral,
-        gain: Float = 1, isCompact: Bool = false,
+        gain: Float = 1, isCompact: Bool = false, enlargement: EnhancementStrength = .off,
         title: String? = nil, date: Date? = nil
     ) {
         self.isCompact = isCompact
+        self.enlargement = enlargement
         self.title = title
         self.date = date
         self.strength = strength
@@ -101,10 +113,13 @@ public enum RecordingExporter {
         }
     }
 
+    /// Whether a picture shown at this size becomes larger in a copy for big televisions.
+    public static func canEnlarge(width: Int, height: Int) -> Bool { PictureEnlarger.size(width: width, height: height) != nil }
+
     /// Bild an der Stelle `time` vor und nach der Verbesserung.
     public static func comparison(
         _ source: URL, at time: Double, strength: EnhancementStrength, tones: ToneRange,
-        adjustments: PictureAdjustments = .neutral
+        adjustments: PictureAdjustments = .neutral, enlargement: EnhancementStrength = .off
     ) async throws -> (before: CGImage, after: CGImage)? {
         let asset = AVURLAsset(url: source)
         guard let video = try await asset.loadTracks(withMediaType: .video).first,
@@ -119,33 +134,42 @@ public enum RecordingExporter {
         guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadCorruptFile) }
 
         let enhancer = PictureEnhancer(strength: strength, tones: tones, adjustments: adjustments)
+        let pixel = pixelAspect(format)
+        let size = CMVideoFormatDescriptionGetDimensions(format)
+        let enlarger = PictureEnlarger(strength: enlargement, width: Int(size.width), height: Int(size.height), pixel: pixel)
         var last: CVPixelBuffer?
         var enhanced: CVPixelBuffer?
         while let sample = output.copyNextSampleBuffer() {
             guard let image = CMSampleBufferGetImageBuffer(sample) else { continue }
-            if enhanced == nil {
+            if enhanced == nil, let enlarger {
+                CVPixelBufferCreate(
+                    nil, enlarger.width, enlarger.height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                    enlarger.bufferAttributes as CFDictionary, &enhanced)
+            } else if enhanced == nil {
                 CVPixelBufferCreate(
                     nil, CVPixelBufferGetWidth(image), CVPixelBufferGetHeight(image), kCVPixelFormatType_422YpCbCr8,
                     pixelFormat as CFDictionary, &enhanced)
             }
-            if let enhancer, let enhanced { enhancer.process(image, into: enhanced) }
+            if let enlarger, let enhanced {
+                try enlarger.process(image, enhancer: enhancer, into: enhanced)
+            } else if let enhancer, let enhanced { enhancer.process(image, into: enhanced) }
             last = image
         }
         guard let last, let enhanced else { return nil }
 
-        let pixel = pixelAspect(format)
         // Core Image counts lines from the bottom, video from the top.
         let flip = CGAffineTransform(scaleX: 1, y: -1)
         let transform = try await video.load(.preferredTransform)
         let upright = flip.concatenating(transform).concatenating(flip)
         let context = CIContext()
-        func render(_ buffer: CVPixelBuffer) -> CGImage? {
+        func render(_ buffer: CVPixelBuffer, pixel: (horizontal: Int, vertical: Int)) -> CGImage? {
             let image = CIImage(cvPixelBuffer: buffer)
                 .transformed(by: CGAffineTransform(scaleX: CGFloat(pixel.horizontal) / CGFloat(pixel.vertical), y: 1))
                 .transformed(by: upright)
             return context.createCGImage(image, from: image.extent.integral)
         }
-        guard let before = render(last), let after = render(enhancer == nil ? last : enhanced) else { return nil }
+        guard let before = render(last, pixel: pixel),
+              let after = enlarger != nil ? render(enhanced, pixel: (1, 1)) : render(enhancer == nil ? last : enhanced, pixel: pixel) else { return nil }
         return (before, after)
     }
 
@@ -183,6 +207,7 @@ public enum RecordingExporter {
         private var audioOutput: AVAssetReaderTrackOutput?
         private var audioInput: AVAssetWriterInput?
         private let enhancer: PictureEnhancer?
+        private let enlarger: PictureEnlarger?
         private let gain: Float
         private let range: CMTimeRange
         private let progress: @Sendable (Double) -> Void
@@ -218,7 +243,12 @@ public enum RecordingExporter {
             // Copies of barely compressed videos would otherwise be just as huge.
             let limit = 20_000_000 * max(1, Double(width * height) / Double(720 * 576))
             var rate = max(3_000_000, Int(min(Double(bitRate), limit)))
-            if options.isCompact {
+            enlarger = PictureEnlarger(strength: options.enlargement, width: width, height: height, pixel: pixel)
+            if let enlarger {
+                (width, height, pixel) = (enlarger.width, enlarger.height, (1, 1))
+                rate = ExportOptions.enlargedBitRate(rate)
+            }
+            if options.isCompact, enlarger == nil {
                 let scale = min(1, 720 / Double(height))
                 width = Int((Double(width * pixel.horizontal) / Double(pixel.vertical) * scale / 2).rounded()) * 2
                 height = Int((Double(height) * scale / 2).rounded()) * 2
@@ -245,9 +275,11 @@ public enum RecordingExporter {
             videoInput.expectsMediaDataInRealTime = false
             // Videos from phones are often stored lying on their side.
             videoInput.transform = transform
-            var attributes = RecordingExporter.pixelFormat
-            attributes[kCVPixelBufferWidthKey as String] = Int(size.width)
-            attributes[kCVPixelBufferHeightKey as String] = Int(size.height)
+            var attributes = enlarger?.bufferAttributes ?? RecordingExporter.pixelFormat
+            if enlarger == nil {
+                attributes[kCVPixelBufferWidthKey as String] = Int(size.width)
+                attributes[kCVPixelBufferHeightKey as String] = Int(size.height)
+            }
             adaptor = AVAssetWriterInputPixelBufferAdaptor(
                 assetWriterInput: videoInput, sourcePixelBufferAttributes: attributes)
             writer.add(videoInput)
@@ -315,11 +347,15 @@ public enum RecordingExporter {
             guard let image = CMSampleBufferGetImageBuffer(sample) else { return true }
             let time = CMSampleBufferGetPresentationTimeStamp(sample)
             var frame = image
-            if let enhancer {
+            if enhancer != nil || enlarger != nil {
                 var created: CVPixelBuffer?
                 if let pool = adaptor.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, pool, &created) }
                 guard let created else { throw RecordingError.writeFailed(String(localized: "not enough memory")) }
-                enhancer.process(image, into: created)
+                if let enlarger {
+                    try enlarger.process(image, enhancer: enhancer, into: created)
+                } else {
+                    enhancer?.process(image, into: created)
+                }
                 frame = created
             }
             guard adaptor.append(frame, withPresentationTime: time) else { throw failure }

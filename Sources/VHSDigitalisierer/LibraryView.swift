@@ -175,6 +175,20 @@ struct EnhanceView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
+            if library.canEnlarge {
+                Section {
+                    Picker("Larger copy for big TVs", selection: $library.enlargement) {
+                        ForEach(EnhancementStrength.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                } header: {
+                    Text("Larger copy for big TVs")
+                } footer: {
+                    Text("Makes the copy about twice as large, in HD, and sharpens it. It takes longer and needs about twice the space.")
+                        .sectionFooter()
+                }
+            }
             Section("Correct by hand") {
                 correction("Brightness", \.brightness)
                 correction("Color", \.saturation)

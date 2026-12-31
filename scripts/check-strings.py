@@ -10,6 +10,8 @@ IGNORED = {
     "Tapeglow", "AppleLanguages", "SUPublicEDKey", "English", "Deutsch", "Français", "Español", "16:9", "VHS-Archiv", "% (unlesbar)", "% (%).%", "% – %",
     "yyyy-MM-dd HH.mm", "Recording a VHS tape", "Creating an enhanced copy",
     "Copying recordings to the backup disk", "/Volumes",
+    # Core Image filters
+    "CIColorClamp", "CILanczosScaleTransform", "CISharpenLuminance",
     # Patterns of DateReader.swift
     "MAR(?:CH)?|MÄRZ?|MRZ", "(?<![0-9A-ZÄÖÜ:.,/-])", "(?![0-9A-ZÄÖÜ:])",
 }
