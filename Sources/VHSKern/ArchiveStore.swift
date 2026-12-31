@@ -92,6 +92,10 @@ public struct ArchiveStore: Sendable {
         if FileManager.default.fileExists(atPath: cover.path) {
             try Data(contentsOf: cover).write(to: coverURL(copy), options: .atomic)
         }
+        let design = designURL(video)
+        if FileManager.default.fileExists(atPath: design.path) {
+            try Data(contentsOf: design).write(to: designURL(copy), options: .atomic)
+        }
     }
 
     // MARK: Library

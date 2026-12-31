@@ -36,7 +36,7 @@
 "Aspect ratio" = "Seitenverhältnis";
 "At this point in the film" = "An dieser Stelle im Film";
 "Automatic" = "Automatisch";
-"Available once the copy is finished" = "Möglich, sobald die Verbesserung fertig ist";
+"Available once the copy is finished" = "Möglich, sobald die Kopie fertig ist";
 "Back" = "Zurück";
 "Backup copy" = "Sicherungskopie";
 "Before and after comparison" = "Vergleich vorher und nachher";
@@ -334,3 +334,6 @@
 "The video can’t be opened right now" = "Das Video lässt sich gerade nicht öffnen";
 "Please wait until the recording or the copy is finished." = "Bitte warte, bis die Aufnahme oder die Kopie fertig ist.";
 "The library could not be saved" = "Die Bibliothek ließ sich nicht speichern";
+"The cover isn’t finished yet" = "Der Einband ist noch nicht fertig";
+"If you quit now, your changes to the cover will be lost." = "Wenn du jetzt beendest, gehen deine Änderungen am Einband verloren.";
+"Keep Designing" = "Weiter gestalten";

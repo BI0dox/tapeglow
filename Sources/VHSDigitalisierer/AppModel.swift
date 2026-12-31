@@ -22,7 +22,14 @@ final class AppModel: ObservableObject {
 
     @Published var page = Page.capture
     /// Shows the VHS library instead of the editor. The app starts with whatever was used last.
-    @Published var showsShelves: Bool { didSet { store(showsShelves, "showsShelves") } }
+    @Published var showsShelves: Bool {
+        didSet {
+            store(showsShelves, "showsShelves")
+            updateMonitorVolume()
+        }
+    }
+    /// Someone is working on a cover in the library. Leaving now would lose the changes.
+    @Published var isDesigning = false
     @Published var showsSettings: Bool { didSet { store(showsSettings, "showsSettings") } }
 
     @Published var showsSetup = false
@@ -64,7 +71,7 @@ final class AppModel: ObservableObject {
         didSet { store(stereoRepair, "stereoRepair"); engine.setStereoRepair(stereoRepair) }
     }
     @Published var monitorVolume: Double {
-        didSet { store(monitorVolume, "monitorVolume"); engine.setMonitorVolume(Float(monitorVolume)) }
+        didSet { store(monitorVolume, "monitorVolume"); updateMonitorVolume() }
     }
     /// 0 turns this off.
     @Published var stopAfterMinutes: Int { didSet { store(stopAfterMinutes, "stopAfterMinutes") } }
@@ -122,7 +129,7 @@ final class AppModel: ObservableObject {
         engine.onEvent = { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
         }
-        engine.setMonitorVolume(Float(monitorVolume))
+        updateMonitorVolume()
         engine.setStereoRepair(stereoRepair)
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -132,6 +139,9 @@ final class AppModel: ObservableObject {
         // At the first launch, the setup explains why macOS asks before it does.
         if !showsSetup || CaptureEngine.isAccessDecided { await requestAccess() }
     }
+
+    /// A VCR that is still running must not be heard over a film in the library.
+    private func updateMonitorVolume() { engine.setMonitorVolume(showsShelves ? 0 : Float(monitorVolume)) }
 
     func requestAccess() async {
         let result = await CaptureEngine.requestAccess()
@@ -415,6 +425,8 @@ final class AppModel: ObservableObject {
 
     func addVideos(_ files: [URL]) {
         guard canAddVideos else { return }
+        // Right after the launch, the list is still empty.
+        library.refresh(folder: folder, recording: recordingURL)
         let known = Set(library.recordings.map(\.url.standardizedFileURL.path))
         library.importVideos(files, to: folder) { [weak self] added, problem in
             guard let self else { return }

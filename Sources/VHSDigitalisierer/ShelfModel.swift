@@ -21,6 +21,8 @@ final class ShelfModel: NSObject {
     private var lastTapes: [[String: AnyHashable]] = []
     private var subscriptions: Set<AnyCancellable> = []
     private var activity: NSObjectProtocol?
+    /// The disk with the recordings was missing when the page asked for the shelves.
+    private var lacksFolder = false
 
     // Full screen
     private weak var window: NSWindow?
@@ -64,12 +66,14 @@ final class ShelfModel: NSObject {
 
     func close(_ page: ShelfWebView) {
         page.configuration.userContentController.removeAllScriptMessageHandlers()
+        page.pauseAllMediaPlayback()
         page.stopLoading()
         guard page === self.page || self.page == nil else { return }
         self.page = nil
         isReady = false
         isShown = false
         subscriptions = []
+        model?.isDesigning = false
         stayAwake(false)
         setFullScreen(false)
         if let window {
@@ -118,7 +122,15 @@ final class ShelfModel: NSObject {
     private func refresh() {
         guard let model else { return }
         library.refresh(folder: model.folder, recording: model.recordingURL)
+        // The disk is back, and with it the shelves. The page must not replace them with its empty ones.
+        if lacksFolder, isReady, hasFolder {
+            isReady = false
+            isShown = false
+            load()
+        }
     }
+
+    private var hasFolder: Bool { model.map { FileManager.default.fileExists(atPath: $0.folder.path) } ?? false }
 
     // MARK: Recordings
 
@@ -155,7 +167,8 @@ final class ShelfModel: NSObject {
         guard let year = info.year, let date = info.date() else { return "" }
         guard info.month != nil else { return String(year) }
         var style = Date.FormatStyle(locale: .app).year().month(.wide)
-        if info.day != nil { style = style.day() }
+        // For February 31, only the month counts.
+        if let day = info.day, Calendar(identifier: .gregorian).component(.day, from: date) == day { style = style.day() }
         return date.formatted(style)
     }
 
@@ -183,6 +196,8 @@ final class ShelfModel: NSObject {
         refresh()
         files.update(library.recordings)
         lastTapes = tapes()
+        lacksFolder = !hasFolder
+        model?.isDesigning = false
         var state: Any = NSNull()
         if let folder = model?.folder, let saved = ArchiveStore(folder: folder).shelves(),
            let object = try? JSONSerialization.jsonObject(with: saved) { state = object }
@@ -216,7 +231,7 @@ final class ShelfModel: NSObject {
             model?.page = .library
             model?.showsShelves = false
         case "save":
-            guard let folder = model?.folder, let state = values["state"], JSONSerialization.isValidJSONObject(state) else { return }
+            guard !lacksFolder, hasFolder, let folder = model?.folder, let state = values["state"], JSONSerialization.isValidJSONObject(state) else { return }
             save { try ArchiveStore(folder: folder).saveShelves(JSONSerialization.data(withJSONObject: state, options: .sortedKeys)) }
         case "design":
             guard let recording = recording(values) else { return }
@@ -230,6 +245,7 @@ final class ShelfModel: NSObject {
             if let auto = settings["auto"] as? Bool { defaults.set(auto, forKey: "shelfAutoFullScreen") }
             if let muted = settings["muted"] as? Bool { defaults.set(muted, forKey: "shelfMuted") }
         case "fullscreen": setFullScreen(values["on"] as? Bool ?? false)
+        case "designing": model?.isDesigning = values["on"] as? Bool ?? false
         case "playing": stayAwake(values["on"] as? Bool ?? false)
         default: break
         }

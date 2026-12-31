@@ -190,7 +190,7 @@ function picture(g, tape, pictures, { color, font, isNeon, title }) {
         );
         g.textAlign = 'left';
         g.textBaseline = 'alphabetic';
-        const about = [tape.notes, tape.people].filter(Boolean).join('. ') || tr('recorded');
+        const about = [tape.notes, tape.people].filter(Boolean).join('\n').replace(/([.!?…])?\s*\n/g, (_, end) => (end || '.') + ' ') || tr('recorded');
         const text = lines(g, about, FONTS.typewriter, 21, 180);
         g.fillStyle = '#fff';
         text.slice(0, 18).forEach((line, i) => g.fillText(i === 17 && text.length > 18 ? '…' : line, 208, 72 + i * 29, 190));

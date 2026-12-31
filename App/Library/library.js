@@ -1115,6 +1115,7 @@ ed.oninput = () => {
     if (editing) {
         editing.name = ed.value;
         plaque(editing);
+        save();
     }
 };
 ed.onblur = closeEdit;
@@ -1591,7 +1592,12 @@ async function sleeveBack(t) {
     t.shell.visible = false;
 }
 async function insert(t) {
-    if (player.busy) return;
+    if (player.busy) {
+        // The VCR has started something else in the meantime.
+        t.state = 'free';
+        free(t);
+        return;
+    }
     player.busy = true;
     t.state = 'anim';
     ghost(t);
@@ -1650,7 +1656,8 @@ async function insert(t) {
             await eject();
             player.busy = false;
         }
-        say(tr('broken', t.title), 7000);
+        if (!t.gone) say(tr('broken', t.title), 7000);
+        ui();
         return;
     }
     burst(3000, 1, 0.25, 0.1);
@@ -2273,7 +2280,7 @@ function idleStep(dt) {
 }
 const smooth = k => k * k * k * (k * (6 * k - 15) + 10);
 async function enter(slow) {
-    if (full || moving || !player.tape) return;
+    if (full || moving || !player.tape || player.busy) return;
     armed = null;
     moving = true;
     tipOff();
@@ -2705,7 +2712,9 @@ on('copying', m => {
 on('drag', m => {
     if (!studio.isOpen) m.on ? say(tr('drop'), 60000) : say('', 0);
 });
+let requests = 0;
 on('open', async m => {
+    const request = ++requests;
     sync(m.tapes);
     const t = tapes.find(t => t.id == m.id);
     if (!t) return;
@@ -2717,7 +2726,8 @@ on('open', async m => {
     menu(false);
     context(null);
     await until(ready);
-    if (t.gone) return;
+    // If several videos were waiting, only the last one plays.
+    if (t.gone || request != requests) return;
     m.fresh && t.state == 'shelf' ? addAndOpen(t) : openTape(t);
 });
 // Keeps the video element in step with the buttons of the VCR
@@ -2841,12 +2851,20 @@ async function design(t) {
     context(null);
     tipOff();
     ui();
-    if (player.mode == 'play') deckAct.play();
+    // The room stands still meanwhile, so the film has to stop right away.
+    if (player.tape && !player.busy) {
+        player.mode = 'pause';
+        player.tape.own?.pause();
+        whirr(0);
+    }
+    ui();
     if (t.info.hasDesign && t.design === undefined)
         t.design = await fetch(address('design', t.id, '?v=' + t.info.version))
             .then(r => (r.ok ? r.json() : null))
             .catch(() => null);
+    send('designing', { on: true });
     const result = await studio.open(t.info, t.design);
+    send('designing', { on: false });
     el.focus({ preventScroll: true });
     if (result === undefined || t.gone) return;
     t.design = result;
@@ -2865,7 +2883,12 @@ addEventListener(
 function putIn(t) {
     if (!['shelf', 'free', 'out'].includes(t.state) || player.busy || held || !docked || auto) return;
     picked = true;
-    if (t.state == 'out') return;
+    if (t.state == 'out') {
+        player.out = null;
+        t.state = 'anim';
+        pullOut(t).then(() => insert(t));
+        return;
+    }
     if (t.state == 'shelf' && !inFront(t)) {
         t.g.visible = true;
         t.g.position.set(shelf.position.x, shelf.position.y + 7, 2);
@@ -3074,6 +3097,11 @@ function step(dt) {
     if (t?.own && p.mode != 'stop' && !p.busy) {
         ownStep(t, dt);
         osd = p.mode == 'play' ? osd + dt : 0;
+        // Quitting in the middle of a film must not lose the position.
+        if ((sinceSave += dt) > 10) {
+            sinceSave = 0;
+            save();
+        }
     } else osd = 0;
     coverStep();
 }
@@ -3115,7 +3143,8 @@ function draw() {
     placeEdit();
 }
 // While nothing moves, a few frames per second are enough. That saves the battery.
-let calmT = 0;
+let calmT = 0,
+    sinceSave = 0;
 function calm(dt) {
     const p = player,
         moves =

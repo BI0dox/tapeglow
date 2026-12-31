@@ -182,6 +182,43 @@ final class ShelfTests: XCTestCase {
         XCTAssertNil(model.notice)
     }
 
+    /// While the disk is missing, the page starts with an empty shelf. That one must not replace the real shelves.
+    func testKeepsShelvesOfMissingDisk() async throws {
+        _ = try film("Holiday.mp4")
+        let store = ArchiveStore(folder: folder)
+        let shelves = Data(#"{"v":2,"cur":2,"shelves":[{"id":1,"name":"One"},{"id":2,"name":"Two"}],"tapes":{"Holiday.mp4":[2,3,7]}}"#.utf8)
+        try store.saveShelves(shelves)
+        let away = folder.appendingPathExtension("away")
+        try FileManager.default.moveItem(at: folder, to: away)
+        let model = model()
+        try await show(model)
+        try await js(model, "document.getElementById('new').click()")
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        XCTAssertNil(model.notice)
+        try FileManager.default.moveItem(at: away, to: folder)
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        try await wait("the shelves return") {
+            guard model.shelf.isShown else { return false }
+            return try await js(model, "return library.parts.tapes[0]?.slot === 3 && library.parts.shelves().length === 2") as? Bool == true
+        }
+        let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(store.shelves())) as? [String: Any])
+        XCTAssertEqual((saved["shelves"] as? [[String: Any]])?.map { $0["name"] as? String }, ["One", "Two"])
+    }
+
+    /// Opened again right after the launch, when the list of recordings has not been read yet.
+    func testRecognizesVideosAfterLaunch() async throws {
+        let video = try film("Holiday.mp4")
+        let model = model()
+        model.showsShelves = true
+        XCTAssertTrue(model.library.recordings.isEmpty)
+        model.openVideos([video])
+        XCTAssertEqual(model.library.recordings.map(\.name), ["Holiday"])
+        try await show(model)
+        try await wait("the film plays") { try await js(model, "return library.state.playing") as? String == "Holiday.mp4" }
+        XCTAssertEqual(model.library.recordings.count, 1)
+    }
+
     /// Only own recordings stand on the shelf, never samples.
     func testStartsEmpty() async throws {
         let model = model()
@@ -245,6 +282,8 @@ final class ShelfTests: XCTestCase {
     }
 
     func testDates() {
+        XCTAssertEqual(
+            ShelfModel.day(RecordingInfo(year: 1994, month: 2, day: 31)), ShelfModel.day(RecordingInfo(year: 1994, month: 2)))
         XCTAssertEqual(ShelfModel.day(RecordingInfo()), "")
         XCTAssertEqual(ShelfModel.day(RecordingInfo(year: 1994)), "1994")
         XCTAssertTrue(ShelfModel.day(RecordingInfo(year: 1994, month: 7)).contains("1994"))

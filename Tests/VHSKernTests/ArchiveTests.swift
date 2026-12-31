@@ -47,6 +47,9 @@ final class ArchiveTests: XCTestCase {
         let backup = folder.appendingPathComponent("Backup/Urlaub.mp4")
         try store.mirror(video, to: backup)
         XCTAssertTrue(ArchiveStore(folder: backup.deletingLastPathComponent()).hasEntry(for: backup))
+        let enhanced = folder.appendingPathComponent("Urlaub (enhanced).mp4")
+        try store.copy(from: video, to: enhanced, titleSuffix: "enhanced")
+        XCTAssertTrue(store.hasEntry(for: enhanced))
         try store.setDesign(nil, for: video)
         XCTAssertFalse(store.hasEntry(for: video))
         // Shelves that can't be read are put aside instead of being lost.

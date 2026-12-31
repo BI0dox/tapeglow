@@ -334,3 +334,6 @@
 "The video can’t be opened right now" = "El vídeo no se puede abrir ahora mismo";
 "Please wait until the recording or the copy is finished." = "Espera a que termine la grabación o la copia.";
 "The library could not be saved" = "No se ha podido guardar la videoteca";
+"The cover isn’t finished yet" = "La carátula aún no está lista";
+"If you quit now, your changes to the cover will be lost." = "Si sales ahora, perderás los cambios de la carátula.";
+"Keep Designing" = "Seguir diseñando";

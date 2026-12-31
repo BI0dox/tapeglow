@@ -80,7 +80,7 @@ function remember() {
     future = [];
 }
 function step(from, to) {
-    if (!from.length) return;
+    if (!from.length || drag) return;
     to.push(snapshot());
     design = { ...JSON.parse(from.pop()), images: design.images };
     selected = Math.min(selected, design.items.length - 1);
@@ -243,7 +243,8 @@ function addText() {
 
 async function addImage(file) {
     if (!file) return;
-    const url = URL.createObjectURL(file);
+    const url = URL.createObjectURL(file),
+        mine = tape;
     try {
         const image = new Image();
         image.src = url;
@@ -256,7 +257,7 @@ async function addImage(file) {
         const data = g.getImageData(0, 0, c.width, c.height).data;
         let isOpaque = true;
         for (let i = 3; i < data.length && isOpaque; i += 4) isOpaque = data[i] > 250;
-        if (!studio.isOpen) return;
+        if (!studio.isOpen || tape !== mine) return;
         const src = isOpaque ? c.toDataURL('image/jpeg', 0.88) : c.toDataURL('image/png');
         remember();
         const name = `i${Object.keys(design.images).length + 1}-${Date.now().toString(36)}`;
@@ -561,7 +562,8 @@ addEventListener('keydown', e => {
         key = e.key.toLowerCase();
     if (key === 'escape') {
         e.preventDefault();
-        return isTyping ? e.target.blur() : selected >= 0 ? (choose(-1), repaint()) : close(undefined);
+        // Changes are only thrown away with the button.
+        return isTyping ? e.target.blur() : selected >= 0 ? (choose(-1), repaint()) : past.length || close(undefined);
     }
     if (isTyping) return;
     if ((e.metaKey || e.ctrlKey) && key === 'z') {
