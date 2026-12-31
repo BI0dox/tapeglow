@@ -1,0 +1,6 @@
+/* French texts for the permission prompts of macOS. The English ones are in App/Info.plist. */
+"NSCameraUsageDescription" = "macOS traite le boîtier d’acquisition vidéo comme une caméra. Sans autorisation, aucune image n’arrive du magnétoscope.";
+"NSMicrophoneUsageDescription" = "macOS traite le son du boîtier d’acquisition vidéo comme un micro. Sans autorisation, les cassettes sont enregistrées sans son.";
+"NSPhotoLibraryAddUsageDescription" = "L’app peut ainsi ajouter les vidéos terminées à Apple Photos. Elle ne voit pas vos photos existantes.";
+"NSRemovableVolumesUsageDescription" = "L’app peut ainsi enregistrer des copies de sauvegarde de vos enregistrements sur un disque externe.";
+"NSNetworkVolumesUsageDescription" = "L’app peut ainsi enregistrer des copies de sauvegarde de vos enregistrements sur un disque réseau.";

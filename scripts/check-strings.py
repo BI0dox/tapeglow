@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks that every text in the source code has a German translation, and that no translation is left over."""
+"""Checks that every text in the source code is translated into every language, and that no translation is left over."""
 import re
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 # Texts that nobody sees in the app, or that are the same in every language.
 IGNORED = {
-    "Tapeglow", "AppleLanguages", "SUPublicEDKey", "English", "Deutsch", "16:9", "VHS-Archiv", "% (unlesbar)", "% (%).%", "% – %",
+    "Tapeglow", "AppleLanguages", "SUPublicEDKey", "English", "Deutsch", "Français", "Español", "16:9", "VHS-Archiv", "% (unlesbar)", "% (%).%", "% – %",
     "yyyy-MM-dd HH.mm", "Recording a VHS tape", "Creating an enhanced copy",
     "Copying recordings to the backup disk", "/Volumes",
     # Patterns of DateReader.swift
@@ -58,20 +58,29 @@ def neutral(text):
 
 
 problems = []
-table = {}
-for number, line in enumerate((root / "App/de.lproj/Localizable.strings").read_text().splitlines(), 1):
-    if not line or line.startswith("/*"):
+tables = {}
+for file in sorted((root / "App").glob("*.lproj/Localizable.strings")):
+    language = file.parent.stem
+    if language == "en":  # the language of the source code
         continue
-    match = re.fullmatch(r'"((?:[^"\\]|\\.)+)" = "((?:[^"\\]|\\.)+)";', line)
-    if not match:
-        problems.append(f"line {number} is not valid: {line}")
-        continue
-    english, german = match.groups()
-    if english in table:
-        problems.append(f"listed twice: {english}")
-    if specifiers(english) != specifiers(german):
-        problems.append(f"placeholders differ: {english}")
-    table[english] = german
+    table = tables[language] = {}
+    for number, line in enumerate(file.read_text().splitlines(), 1):
+        if not line or line.startswith("/*"):
+            continue
+        match = re.fullmatch(r'"((?:[^"\\]|\\.)+)" = "((?:[^"\\]|\\.)+)";', line)
+        if not match:
+            problems.append(f"{language}: line {number} is not valid: {line}")
+            continue
+        english, translation = match.groups()
+        if english in table:
+            problems.append(f"{language}: listed twice: {english}")
+        if specifiers(english) != specifiers(translation):
+            problems.append(f"{language}: placeholders differ: {english}")
+        table[english] = translation
+
+table = {key for texts in tables.values() for key in texts}
+for language, texts in tables.items():
+    problems += [f"{language}: no translation: {key}" for key in sorted(table - texts.keys())]
 
 known = {neutral(key) for key in table}
 used = set()
@@ -83,9 +92,9 @@ for file in sorted((root / "Sources").rglob("*.swift")):
             used.add(text)
         elif text not in IGNORED and re.search(r"[A-ZÄÖÜ].*[a-zäöüß]|[a-zäöüß]{2}[^\w.]*\s|[^\x00-\x7F]\w", text) \
                 and not re.fullmatch(r"[a-z]\w*|Privacy_\w+", text) and not text.startswith("x-apple."):
-            problems.append(f"no German translation: {text}  ({file.relative_to(root)})")
-problems += [f"translation is not used: {key}" for key in table if neutral(key) not in used]
+            problems.append(f"not translated: {text}  ({file.relative_to(root)})")
+problems += [f"translation is not used: {key}" for key in sorted(table) if neutral(key) not in used]
 
 if problems:
     sys.exit("\n".join(problems))
-print(f"{len(table)} texts, all translated")
+print(f"{len(table)} texts, all translated: {', '.join(tables)}")

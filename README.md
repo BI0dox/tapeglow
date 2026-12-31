@@ -179,7 +179,7 @@ it to iCloud.
 <details>
 <summary><b>How do I get updates?</b></summary>
 
-Choose *Tapeglow → Check for Updates …*, or let the app check once a day. Every update is checked against a signature before it
+Choose *Tapeglow → Check for Updates …*, or let the app check by itself at every start and every three hours. Every update is checked against a signature before it
 is installed. macOS may ask for access to the camera and microphone again afterwards.
 
 </details>
