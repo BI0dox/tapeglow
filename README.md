@@ -66,6 +66,7 @@ you never have to open it.
 - **Date from the picture.** Many camcorders wrote the date into the film. Tapeglow reads it and suggests it to you.
 - **Chapters.** Tapeglow marks where new scenes start, so you can jump to them, name them and add your own.
 - **Videos you already have.** Add MP4, MOV or M4V files and use everything above with them, too. They get a place on the shelf as well.
+- **Memory film.** Tapeglow picks the liveliest moments of a whole tape and joins them to a short film with soft transitions. You watch the suggestion first and remove or exchange what you do not like.
 - **Share.** Make a smaller copy for phones and messengers, or add the film to Apple Photos under the date it was shot.
 
 Your original recording is never changed. Every improvement is a new copy.
@@ -162,7 +163,7 @@ Choose a recording on the left. The pages at the top follow the order in which y
 | **Chapters** | Jump from scene to scene, name the scenes, add or remove chapters. |
 | **Cut** | Mark what to leave out. The parts in red will be missing from the new film. |
 | **Enhance** | Refresh the picture, correct colors, remove empty parts, boost quiet sound, and make a larger copy for big TVs. |
-| **Share** | Create a phone version, add the film to Apple Photos, or share the original file. |
+| **Share** | Make a memory film, create a phone version, add the film to Apple Photos, or share the original file. |
 
 <p align="center">
   <img src="docs/screenshot-info.png" alt="The Info page, suggesting two dates that were found in the picture" width="820"><br>
@@ -170,7 +171,21 @@ Choose a recording on the left. The pages at the top follow the order in which y
 </p>
 
 To work on a video you already have, click *Add Videos …* below the list or drag the file onto it. Tapeglow makes a
-copy and leaves your file where it is.
+copy and leaves your file where it is. On the same disk, that copy usually needs no extra space.
+
+To get rid of a recording, choose *Remove …* from its right-click menu in the list. Tapeglow asks first, and then moves the video
+and its details to the Trash, on request together with its backup copy.
+
+### A short film for the family
+
+<p align="center">
+  <img src="docs/screenshot-memory.png" alt="A suggested memory film with its scenes, ready to be changed" width="820"><br>
+  <sub>A suggested memory film, shown with a drawn sample</sub>
+</p>
+
+Hardly anyone watches three hours of tape at once. On the *Share* page, choose 30 seconds, one minute or two minutes and
+click *Suggest Scenes*. Tapeglow looks for faces, voices, laughter and movement across the whole recording. Everything happens
+on your Mac. The recording has to be at least one minute long. How well the choice fits real tapes has not been tested yet.
 
 ## PAL, NTSC or something else?
 
@@ -201,7 +216,7 @@ default, and your original stays as it is.
 <details>
 <summary><b>Where are my files?</b></summary>
 
-In the folder you choose under *Save to*. Titles, notes, photos, chapters, cuts, shelves and covers are kept next to the videos in a folder
+In *Movies/Tapeglow*, unless you choose another folder under *Save to*. Titles, notes, photos, chapters, cuts, shelves and covers are kept next to the videos in a folder
 called `VHS-Archiv`. Do not rename the video files in Finder, or the app can no longer match them with their details.
 
 </details>
@@ -210,7 +225,7 @@ called `VHS-Archiv`. Do not rename the video files in Finder, or the app can no 
 <summary><b>Does Tapeglow send anything to the internet?</b></summary>
 
 No videos and nothing about you. There is no account. Tapeglow only goes online to ask GitHub for a new version, and asks you
-before it does that by itself. The date in the picture is read on your Mac. If you add a film to Apple Photos, Photos may sync
+before it does that by itself. The date in the picture is read and the scenes for a memory film are chosen on your Mac. If you add a film to Apple Photos, Photos may sync
 it to iCloud.
 
 </details>
