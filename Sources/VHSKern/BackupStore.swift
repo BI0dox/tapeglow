@@ -43,6 +43,24 @@ public struct BackupStore: Sendable {
         return copy
     }
 
+    /// Finds the copy of a video that `backUp` has made, by its name and its content. Reads only the beginning and the end.
+    public func copy(of video: URL) -> URL? {
+        let base = video.deletingPathExtension().lastPathComponent, type = video.pathExtension
+        let original = video.resolvingSymlinksInPath().path
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        // “Beach.mp4”, or “Beach (2).mp4” if there was another video with the same name.
+        let numbered = names.filter { name in
+            guard name.hasPrefix("\(base) ("), name.hasSuffix(").\(type)") else { return false }
+            return Int(name.dropFirst(base.count + 2).dropLast(type.count + 2)) != nil
+        }
+        return (["\(base).\(type)"] + numbered.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+            .map { folder.appendingPathComponent($0) }
+            .first {
+                FileManager.default.fileExists(atPath: $0.path) && $0.resolvingSymlinksInPath().path != original
+                    && Self.isSame(video, $0)
+            }
+    }
+
     /// Works within one APFS disk. Returns false if the video has to be copied instead.
     private func clone(_ video: URL, to copy: URL) throws -> Bool {
         let part = part(of: copy)

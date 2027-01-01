@@ -214,6 +214,50 @@ final class RegressionTests: XCTestCase {
         XCTAssertNil(library.selection)
     }
 
+    func testRemovesBackupCopyOnRequest() async throws {
+        let model = model()
+        let library = model.library
+        let disk = folder.appendingPathComponent("disk", isDirectory: true)
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        let names = (1...4).map { "Tapeglow test \($0) \(UUID().uuidString)" }
+        for (index, name) in names.enumerated() {
+            let file = folder.appendingPathComponent("\(name).mp4")
+            try Data(repeating: UInt8(index), count: 1_000).write(to: file)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date().addingTimeInterval(Double(-index) * 3_600)], ofItemAtPath: file.path)
+        }
+        library.refresh(folder: folder, recording: nil)
+        for recording in library.recordings { library.update(RecordingInfo(title: "Beach"), for: recording) }
+        model.backup.use(disk)
+        model.backup.add(library.recordings.map(\.url))
+        func copies() -> [String] {
+            names.filter { FileManager.default.fileExists(atPath: disk.appendingPathComponent("\($0).mp4").path) }
+        }
+        try await wait { model.backup.pending.isEmpty && !model.backup.isBusy }
+        XCTAssertEqual(copies(), names)
+        XCTAssertTrue(library.recordings.allSatisfy { model.backup.includes($0.url) })
+
+        model.remove(library.recordings[0])
+        XCTAssertEqual(copies(), names, "Without being asked, the copy stays")
+        model.remove(library.recordings[0], withCopy: true)
+        XCTAssertNil(model.notice)
+        XCTAssertEqual(copies(), [names[0], names[2], names[3]])
+        XCTAssertFalse(ArchiveStore(folder: disk).hasEntry(for: disk.appendingPathComponent("\(names[1]).mp4")))
+
+        // Someone has already deleted the copy.
+        try FileManager.default.removeItem(at: disk.appendingPathComponent("\(names[2]).mp4"))
+        model.remove(library.recordings[0], withCopy: true)
+        XCTAssertNotNil(model.notice)
+        model.notice = nil
+
+        // The original can't be removed, so the copy stays.
+        let last = library.recordings[0]
+        try FileManager.default.removeItem(at: last.url)
+        model.remove(last, withCopy: true)
+        XCTAssertNotNil(model.notice)
+        XCTAssertEqual(copies(), [names[0], names[3]])
+    }
+
     func testLossSummary() {
         XCTAssertNil(CaptureEngine.Losses(frames: 2, audioSeconds: 0.02).summary)
         XCTAssertEqual(

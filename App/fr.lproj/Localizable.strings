@@ -356,7 +356,6 @@
 "Remove “%@”?" = "Supprimer « %@ » ?";
 "Move to Trash" = "Placer dans la corbeille";
 "The video and its details will be moved to the Trash. You can put them back from there." = "La vidéo et ses informations seront placées dans la corbeille. Vous pourrez les remettre en place depuis celle-ci.";
-"The video and its details will be moved to the Trash. You can put them back from there. The backup copy is kept." = "La vidéo et ses informations seront placées dans la corbeille. Vous pourrez les remettre en place depuis celle-ci. La copie de sauvegarde est conservée.";
 "The recording could not be removed" = "L’enregistrement n’a pas pu être supprimé";
 "A folder of its own for your recordings" = "Un dossier dédié à vos enregistrements";
 "Until now, Tapeglow saved everything loose in “%@”. From now on, there is a folder “Tapeglow” in it. These videos move there together with their details, covers and shelves. Nothing is changed or deleted." = "Jusqu’ici, Tapeglow enregistrait tout directement dans « %@ ». Désormais, un dossier « Tapeglow » s’y trouve. Ces vidéos y sont déplacées avec leurs informations, leurs jaquettes et leurs étagères. Rien n’est modifié ni supprimé.";
@@ -366,3 +365,9 @@
 "Some videos could not be moved" = "Certaines vidéos n’ont pas pu être déplacées";
 "They are unchanged and still in “%@”: %@" = "Elles sont inchangées et se trouvent toujours dans « %@ » : %@";
 "The videos could not be moved" = "Les vidéos n’ont pas pu être déplacées";
+"Remove Recording Only" = "Supprimer seulement l’enregistrement";
+"Remove Backup Copy as Well" = "Supprimer aussi la copie de sauvegarde";
+"What you remove will be moved to the Trash with its details. You can put it back from there." = "Ce que vous supprimez est placé dans la corbeille avec ses informations. Vous pourrez le remettre en place depuis celle-ci.";
+"The video and its details will be moved to the Trash. You can put them back from there. The backup disk is not connected. To remove the backup copy as well, connect the disk first." = "La vidéo et ses informations seront placées dans la corbeille. Vous pourrez les remettre en place depuis celle-ci. Le disque de sauvegarde n’est pas connecté. Pour supprimer aussi la copie de sauvegarde, connectez d’abord le disque.";
+"The backup copy was not removed" = "La copie de sauvegarde n’a pas été supprimée";
+"It was not found on the backup disk. The recording itself is in the Trash." = "Elle est introuvable sur le disque de sauvegarde. L’enregistrement lui-même est dans la corbeille.";

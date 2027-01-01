@@ -356,7 +356,6 @@
 "Remove “%@”?" = "„%@“ entfernen?";
 "Move to Trash" = "In den Papierkorb legen";
 "The video and its details will be moved to the Trash. You can put them back from there." = "Das Video und seine Angaben kommen in den Papierkorb. Von dort kannst du sie zurücklegen.";
-"The video and its details will be moved to the Trash. You can put them back from there. The backup copy is kept." = "Das Video und seine Angaben kommen in den Papierkorb. Von dort kannst du sie zurücklegen. Die Sicherungskopie bleibt erhalten.";
 "The recording could not be removed" = "Die Aufnahme konnte nicht entfernt werden";
 "A folder of its own for your recordings" = "Ein eigener Ordner für deine Aufnahmen";
 "Until now, Tapeglow saved everything loose in “%@”. From now on, there is a folder “Tapeglow” in it. These videos move there together with their details, covers and shelves. Nothing is changed or deleted." = "Bisher hat Tapeglow alles lose in „%@“ gespeichert. Ab jetzt gibt es dort einen Ordner „Tapeglow“. Diese Videos ziehen mit ihren Angaben, Einbänden und Regalen dorthin um. Nichts wird verändert oder gelöscht.";
@@ -366,3 +365,9 @@
 "Some videos could not be moved" = "Einige Videos ließen sich nicht verschieben";
 "They are unchanged and still in “%@”: %@" = "Sie sind unverändert und liegen weiter in „%@“: %@";
 "The videos could not be moved" = "Die Videos ließen sich nicht verschieben";
+"Remove Recording Only" = "Nur die Aufnahme entfernen";
+"Remove Backup Copy as Well" = "Auch die Sicherungskopie entfernen";
+"What you remove will be moved to the Trash with its details. You can put it back from there." = "Was du entfernst, kommt mit seinen Angaben in den Papierkorb. Von dort kannst du es zurücklegen.";
+"The video and its details will be moved to the Trash. You can put them back from there. The backup disk is not connected. To remove the backup copy as well, connect the disk first." = "Das Video und seine Angaben kommen in den Papierkorb. Von dort kannst du sie zurücklegen. Die Sicherungsplatte ist nicht angeschlossen. Um auch die Sicherungskopie zu entfernen, schließe die Platte zuerst an.";
+"The backup copy was not removed" = "Die Sicherungskopie wurde nicht entfernt";
+"It was not found on the backup disk. The recording itself is in the Trash." = "Sie wurde auf der Sicherungsplatte nicht gefunden. Die Aufnahme selbst liegt im Papierkorb.";

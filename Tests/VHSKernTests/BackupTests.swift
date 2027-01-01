@@ -51,6 +51,24 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: copy).first, 8)
     }
 
+    func testFindsTheCopyOfAVideo() async throws {
+        let store = BackupStore(folder: disk)
+        let first = try video("Beach.mp4", 7)
+        XCTAssertNil(store.copy(of: first))
+        try await store.backUp(first)
+        XCTAssertEqual(store.copy(of: first)?.lastPathComponent, "Beach.mp4")
+        // Another video with the same name must never be taken for the copy.
+        let second = try video("Beach.mp4", 8)
+        XCTAssertNil(store.copy(of: second))
+        try await store.backUp(second)
+        XCTAssertEqual(store.copy(of: second)?.lastPathComponent, "Beach (2).mp4")
+        // Neither is the same video under a name that someone else has given it.
+        let third = try video("Beach.mp4", 9)
+        try FileManager.default.copyItem(at: third, to: disk.appendingPathComponent("Beach (mine).mp4"))
+        XCTAssertNil(store.copy(of: third))
+        XCTAssertNil(BackupStore(folder: tapes).copy(of: third), "A video is not its own copy")
+    }
+
     func testCancelLeavesNothingBehind() async throws {
         let tape = try video("Beach.mp4", 7)
         let store = BackupStore(folder: disk)

@@ -56,11 +56,18 @@ struct SidebarView: View {
             isPresented: Binding { library.removing != nil } set: { if !$0 { library.removing = nil } },
             presenting: library.removing
         ) { recording in
-            Button("Move to Trash", role: .destructive) { model.remove(recording) }
+            if canRemoveCopy(of: recording) {
+                Button("Remove Recording Only", role: .destructive) { model.remove(recording) }
+                Button("Remove Backup Copy as Well", role: .destructive) { model.remove(recording, withCopy: true) }
+            } else {
+                Button("Move to Trash", role: .destructive) { model.remove(recording) }
+            }
             Button("Cancel", role: .cancel) {}
         } message: { recording in
-            if model.backup.hasCopy(of: recording.url) {
-                Text("The video and its details will be moved to the Trash. You can put them back from there. The backup copy is kept.")
+            if canRemoveCopy(of: recording) {
+                Text("What you remove will be moved to the Trash with its details. You can put it back from there.")
+            } else if model.backup.includes(recording.url) {
+                Text("The video and its details will be moved to the Trash. You can put them back from there. The backup disk is not connected. To remove the backup copy as well, connect the disk first.")
             } else {
                 Text("The video and its details will be moved to the Trash. You can put them back from there.")
             }
@@ -76,6 +83,10 @@ struct SidebarView: View {
         .onChange(of: page) { refresh() }
         .onReceive(model.$folder.dropFirst().receive(on: RunLoop.main)) { _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    private func canRemoveCopy(of recording: Recording) -> Bool {
+        model.backup.isAvailable && model.backup.includes(recording.url)
     }
 
     @ViewBuilder private var addVideos: some View {

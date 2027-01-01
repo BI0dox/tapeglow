@@ -114,9 +114,21 @@ final class BackupModel: ObservableObject {
         run()
     }
 
-    /// Whether a finished copy should be on the backup disk.
-    func hasCopy(of video: URL) -> Bool {
-        folder != nil && known.contains(video.path) && !pending.contains { $0.path == video.path }
+    /// Whether the recording belongs on the backup disk. Its copy may still be waiting for the disk.
+    func includes(_ video: URL) -> Bool {
+        guard let folder else { return false }
+        return known.contains(video.path)
+            && folder.standardizedFileURL != video.deletingLastPathComponent().standardizedFileURL
+    }
+
+    func isWaiting(_ video: URL) -> Bool { pending.contains { $0.path == video.path } }
+    func isCopying(_ video: URL) -> Bool { current?.path == video.path }
+
+    /// The copy on the backup disk, if the disk is connected.
+    func copy(of video: URL) -> URL? {
+        checkDisk()
+        guard let folder, isAvailable, includes(video) else { return nil }
+        return BackupStore(folder: folder).copy(of: video)
     }
 
     /// The recordings have a new place on the disk. Copies that were made before stay valid.

@@ -551,18 +551,43 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func remove(_ recording: Recording) {
+    /// - Parameter withCopy: Whether the copy on the backup disk goes to the Trash as well.
+    func remove(_ recording: Recording, withCopy: Bool = false) {
         guard !library.isBusy else { return }
+        if backup.isCopying(recording.url) {
+            // Otherwise the copy could be finished just after the recording is gone.
+            return backup.cancelThen { [self] in
+                remove(recording, withCopy: withCopy)
+                backup.run()
+            }
+        }
         do {
+            // The copy is recognized by the original, so it has to be found first.
+            let copy = withCopy ? backup.copy(of: recording.url) : nil
+            let isMissing = withCopy && copy == nil && !(backup.isAvailable && backup.isWaiting(recording.url))
             try library.remove(recording)
             backup.forget(recording.url)
             if lastRecording?.path == recording.url.path { lastRecording = nil }
+            if let copy { removeCopy(copy) }
+            if isMissing {
+                notice = Notice(
+                    title: String(localized: "The backup copy was not removed"),
+                    text: String(localized: "It was not found on the backup disk. The recording itself is in the Trash."))
+            }
         } catch {
             notice = Notice(
                 title: String(localized: "The recording could not be removed"), text: error.localizedDescription)
         }
         library.refresh(folder: folder, recording: recordingURL)
         refreshFreeSpace()
+    }
+
+    private func removeCopy(_ copy: URL) {
+        do {
+            try ArchiveStore(folder: copy.deletingLastPathComponent()).trash(copy)
+        } catch {
+            notice = Notice(title: String(localized: "The backup copy was not removed"), text: error.localizedDescription)
+        }
     }
 
     func chooseFolder() {
