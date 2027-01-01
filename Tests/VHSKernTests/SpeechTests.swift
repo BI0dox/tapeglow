@@ -28,7 +28,7 @@ final class SpeechTests: XCTestCase {
         let text = SpokenText(Transcript(language: "de_DE", size: 1, phrases: [
             phrase(3, "Schöne Grüße an Oma"), phrase(8, "und an René"), phrase(20, "Alles Gute zum"), phrase(22, "Geburtstag!"),
         ]))
-        XCTAssertEqual(text.find("grusse oma").map(\.time), [], "Two different words for a German ear")
+        XCTAssertEqual(text.find("grusse oma").map(\.time), [3])
         XCTAssertEqual(text.find("SCHONE").map(\.time), [3])
         XCTAssertEqual(text.find("oma schöne").map(\.time), [3])
         XCTAssertEqual(text.find("rene").map(\.time), [8])

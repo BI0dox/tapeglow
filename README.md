@@ -63,10 +63,13 @@ you never have to open it.
 
 - **Your archive.** Title, date, people, notes and a photo of the sleeve. Search finds any of the text.
 - **Preview in the list.** Rest the pointer on a recording, and short scenes from the whole film play without sound.
+- **Find what was said.** Tapeglow writes down the spoken words of a recording. Type a name or a word, and jump to the moment where it is said. Needs macOS 26 or later.
 - **Date from the picture.** Many camcorders wrote the date into the film. Tapeglow reads it and suggests it to you.
 - **Chapters.** Tapeglow marks where new scenes start, so you can jump to them, name them and add your own.
 - **Videos you already have.** Add MP4, MOV or M4V files and use everything above with them, too. They get a place on the shelf as well.
 - **Memory film.** Tapeglow picks the liveliest moments of a whole tape and joins them to a short film with soft transitions. You watch the suggestion first and remove or exchange what you do not like.
+- **Watch on TV.** Send your films to a television with AirPlay, one or several in a row.
+- **Several at once.** Select a few recordings and enhance, share or describe them together.
 - **Share.** Make a smaller copy for phones and messengers, or add the film to Apple Photos under the date it was shot.
 
 Your original recording is never changed. Every improvement is a new copy.
@@ -176,6 +179,22 @@ copy and leaves your file where it is. On the same disk, that copy usually needs
 To get rid of a recording, choose *Remove …* from its right-click menu in the list. Tapeglow asks first, and then moves the video
 and its details to the Trash, on request together with its backup copy.
 
+### Several recordings at once
+
+Hold the Command key and click recordings in the list, or select all with Command-A. Then create enhanced copies or phone versions of all of
+them, add them to Photos, enter a year and people, or find their spoken words. Each recording keeps its own cuts and color corrections.
+
+### Find what was said
+
+Open *Chapters → Spoken Words*, choose the language that is spoken on the tape and click *Find Spoken Words*. From then on, the search
+field above the list also finds spoken words, and a click plays that moment. The recording never leaves your Mac. Expect mistakes with old or
+noisy sound: how well it works with real tapes has not been tested yet.
+
+### Watch on your television
+
+Click *Watch on TV* at the top of a recording, or the AirPlay button in the library, and choose your television. It needs AirPlay or an Apple TV, and
+has to be in the same network as your Mac. A test with a real television is still pending.
+
 ### A short film for the family
 
 <p align="center">
@@ -225,7 +244,8 @@ called `VHS-Archiv`. Do not rename the video files in Finder, or the app can no 
 <summary><b>Does Tapeglow send anything to the internet?</b></summary>
 
 No videos and nothing about you. There is no account. Tapeglow only goes online to ask GitHub for a new version, and asks you
-before it does that by itself. The date in the picture is read and the scenes for a memory film are chosen on your Mac. If you add a film to Apple Photos, Photos may sync
+before it does that by itself. The date in the picture is read, the scenes for a memory film are chosen and spoken words are recognized on your Mac. For spoken words, macOS downloads
+the language from Apple the first time. If you add a film to Apple Photos, Photos may sync
 it to iCloud.
 
 </details>
