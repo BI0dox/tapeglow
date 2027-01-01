@@ -25,7 +25,35 @@ final class LibraryModel: ObservableObject {
     @Published var durations: [URL: Double] = [:]
     @Published var selection: URL? { didSet { if selection != oldValue { selectionChanged() } } }
 
-    @Published var search = ""
+    /// The selected recordings, if there is more than one. `selection` is then one of them.
+    @Published var marked: Set<URL> = [] { didSet { if marked != oldValue { batchResult = nil } } }
+    @Published var batchRun: BatchRun?
+    @Published var batchResult: BatchResult?
+
+    @Published var search = "" { didSet { if search != oldValue { findMoments() } } }
+
+    /// A place in a recording where the search words are spoken.
+    struct Moment: Identifiable, Equatable {
+        let url: URL
+        let time: Double
+        let text: String
+        var id: String { "\(time) \(url.path)" }
+    }
+
+    let speech: SpeechModel
+    /// What is said in the recordings, as far as the app has listened to them.
+    @Published private(set) var spoken: [URL: SpokenText] = [:] { didSet { findMoments() } }
+    /// Everything that `search` finds in `spoken`.
+    @Published private(set) var moments: [Moment] = []
+    /// The page with the chapters shows the spoken words instead.
+    @Published var showsSpoken = false
+    /// A place that the page with the chapters should play next.
+    @Published var jump: Moment?
+    private var spokenDates: [URL: Date] = [:]
+    private var spokenTask: Task<Void, Never>?
+    /// Asks the app to play recordings on the television, from this second on.
+    var onWatch: ([Recording], Double) -> Void = { _, _ in }
+
     /// Selected section in the view of a recording.
     @Published var page = Page.info
     @Published var infos: [URL: RecordingInfo] = [:]
@@ -95,8 +123,8 @@ final class LibraryModel: ObservableObject {
     /// Dates seen in the picture, for each recording that has been searched.
     @Published var foundDates: [URL: [FoundDate]] = [:]
     @Published var dateProgress: Double?
-    /// The recording that someone wants to remove, while the app asks whether to do so.
-    @Published var removing: Recording?
+    /// The recordings that someone wants to remove, while the app asks whether to do so.
+    @Published var removing: [Recording] = []
     /// Told about each change of details, such as title, photo or chapters.
     var onDetailsChange: (URL) -> Void = { _ in }
 
@@ -111,18 +139,21 @@ final class LibraryModel: ObservableObject {
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
+        speech = SpeechModel(defaults: defaults)
         strength = defaults.string(forKey: "strength").flatMap(EnhancementStrength.init) ?? .gentle
         enlargement = defaults.string(forKey: "enlargement").flatMap(EnhancementStrength.init) ?? .off
         trims = defaults.object(forKey: "trims") as? Bool ?? true
         enhancesCut = defaults.object(forKey: "enhancesCut") as? Bool ?? true
         raisesVolume = defaults.object(forKey: "raisesVolume") as? Bool ?? true
         memoryLength = MemoryLength(rawValue: defaults.integer(forKey: "memoryLength")) ?? .medium
+        speech.onFinish = { [weak self] in self?.save($1, for: $0) }
     }
 
     var selected: Recording? { recordings.first { $0.url == selection } }
 
     var visibleRecordings: [Recording] {
-        recordings.filter { info(for: $0).matches(search, fileName: $0.name) }
+        let heard = Set(moments.map(\.url))
+        return recordings.filter { heard.contains($0.url) || info(for: $0).matches(search, fileName: $0.name) }
     }
 
     // MARK: Archive
@@ -183,6 +214,60 @@ final class LibraryModel: ObservableObject {
         cover = selection.flatMap { try? Data(contentsOf: store(for: $0).coverURL($0)) }.flatMap(NSImage.init(data:))
     }
 
+    // MARK: Spoken words
+
+    private func save(_ transcript: Transcript, for url: URL) {
+        guard recordings.contains(where: { $0.url == url }), !isRemoved(url) else { return }
+        do {
+            try store(for: url).save(transcript, for: url)
+            spokenDates[url] = store(for: url).transcriptDate(for: url)
+            spoken[url] = SpokenText(transcript)
+            onDetailsChange(url)
+        } catch {
+            message = String(localized: "The details could not be saved: \(error.localizedDescription)")
+        }
+    }
+
+    /// Reads new transcripts from the disk. Those of long tapes are large, so this happens in the background.
+    private func loadSpoken() {
+        let dates = recordings.reduce(into: [URL: Date]()) { $0[$1.url] = store(for: $1.url).transcriptDate(for: $1.url) }
+        let fresh = dates.filter { spokenDates[$0.key] != $0.value }.map(\.key)
+        spokenDates = dates
+        if spoken.contains(where: { dates[$0.key] == nil }) { spoken = spoken.filter { dates[$0.key] != nil } }
+        guard !fresh.isEmpty else { return }
+        let before = spokenTask
+        spokenTask = Task {
+            await before?.value
+            let found = await Task.detached(priority: .userInitiated) {
+                fresh.reduce(into: [URL: SpokenText]()) { result, url in
+                    let store = ArchiveStore(folder: url.deletingLastPathComponent())
+                    result[url] = store.transcript(for: url).map(SpokenText.init)
+                }
+            }.value
+            var all = spoken
+            for url in fresh where spokenDates[url] == dates[url] { all[url] = found[url] }
+            spoken = all
+        }
+    }
+
+    private func findMoments() {
+        let found = search.allSatisfy(\.isWhitespace) ? [] : recordings.flatMap { recording in
+            (spoken[recording.url]?.find(search) ?? []).map { Moment(url: recording.url, time: $0.time, text: $0.text) }
+        }
+        if found != moments { moments = found }
+    }
+
+    /// Shows the recording and plays it from there.
+    func open(_ moment: Moment) {
+        // While a copy is being created, its recording stays selected.
+        guard !isExporting || moment.url == selection else { return }
+        select([moment.url])
+        guard selection == moment.url, marked.isEmpty else { return }
+        page = .chapters
+        showsSpoken = true
+        jump = moment
+    }
+
     // MARK: Removing
 
     private func isRemoved(_ url: URL) -> Bool {
@@ -194,7 +279,9 @@ final class LibraryModel: ObservableObject {
     /// Moves the recording to the Trash and selects the one next to it.
     func remove(_ recording: Recording) throws {
         let visible = visibleRecordings
+        speech.cancel(recording.url)
         try store(for: recording.url).trash(recording.url)
+        marked.remove(recording.url)
         guard selection == recording.url else { return }
         adjustmentsTask?.cancel()
         let index = visible.firstIndex { $0.url == recording.url }
@@ -544,7 +631,11 @@ final class LibraryModel: ObservableObject {
         }
         phoneVersions = phoneVersions.filter { remains($0.key, $0.value) }
         memoryFilms = memoryFilms.filter { remains($0.key, $0.value) }
+        marked.formIntersection(recordings.map(\.url))
+        for url in speech.queue where !recordings.contains(where: { $0.url == url }) { speech.cancel(url) }
         if selectionIsStale { selectionChanged() }
+        findMoments()
+        loadSpoken()
         loadThumbnails()
     }
 
@@ -743,20 +834,14 @@ final class LibraryModel: ObservableObject {
         write: ((URL, @escaping @Sendable (Double) -> Void) async throws -> Void)? = nil,
         completion: @escaping ([URL]) -> Void
     ) {
-        let folder = recording.url.deletingLastPathComponent()
-        let free = (try? URL(fileURLWithPath: folder.path).resourceValues(forKeys: [.volumeAvailableCapacityKey]))?
-            .volumeAvailableCapacity
-        if let free, Int64(free) < size + AppModel.minimumFreeSpace {
-            message = String(localized: "There is not enough free space for the copy.")
+        guard Self.hasSpace(for: size, in: recording.url.deletingLastPathComponent()) else {
+            message = WritingFailure.noSpace.localizedDescription
             return
         }
 
-        exportProgress = 0
         results = []
         message = nil
-        let activity = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .idleSystemSleepDisabled], reason: "Creating an enhanced copy")
-        exportTask = Task {
+        startWriting(reason: "Creating an enhanced copy") { [self] in
             func duration(of parts: [ClosedRange<Double>]) -> Double {
                 parts.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
             }
@@ -765,25 +850,15 @@ final class LibraryModel: ObservableObject {
             var created: [URL] = []
             do {
                 for (index, parts) in films.enumerated() {
-                    let suffix = suffix(index)
-                    let target = FileNaming.freeVideoURL(
-                        in: folder, baseName: FileNaming.baseName(title: "\(recording.name) – \(suffix)", date: recording.date))
-                    currentTarget = target
                     let length = duration(of: parts)
                     let before = done
-                    let progress: @Sendable (Double) -> Void = { value in
+                    created.append(try await self.write(
+                        recording, parts: parts, size: 0, options: options, suffix: suffix(index), write: write
+                    ) { value in
                         Task { @MainActor [weak self] in
                             if self?.exportProgress != nil { self?.exportProgress = (before + value * length) / total }
                         }
-                    }
-                    if let write {
-                        try await write(target, progress)
-                    } else {
-                        try await RecordingExporter.export(
-                            recording.url, parts: parts, options: options, to: target, progress: progress)
-                    }
-                    created.append(target)
-                    try? store(for: recording.url).copy(from: recording.url, to: target, titleSuffix: suffix, parts: parts)
+                    })
                     done += length
                 }
             } catch is CancellationError {
@@ -791,14 +866,62 @@ final class LibraryModel: ObservableObject {
             } catch {
                 report(String(localized: "The copy could not be created: \(error.localizedDescription)"), for: recording)
             }
+            return created
+        } completion: { completion($0) }
+    }
+
+    /// Does work that writes files. Until it ends, quitting asks first, and nothing else can be started.
+    /// - Parameter work: Returns the new files.
+    func startWriting(
+        reason: String, work: @escaping @MainActor () async -> [URL], completion: @escaping ([URL]) -> Void = { _ in }
+    ) {
+        guard let folder = selection?.deletingLastPathComponent() else { return }
+        exportProgress = 0
+        let activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleSystemSleepDisabled], reason: reason)
+        exportTask = Task {
+            let created = await work()
             ProcessInfo.processInfo.endActivity(activity)
-            currentTarget = nil
             exportProgress = nil
             exportTask = nil
             isExportingMemory = false
             refresh(folder: folder, recording: nil)
             completion(created)
         }
+    }
+
+    /// Writes one new file next to the recording.
+    func write(
+        _ recording: Recording, parts: [ClosedRange<Double>], size: Int64, options: ExportOptions, suffix: String,
+        write: ((URL, @escaping @Sendable (Double) -> Void) async throws -> Void)? = nil,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> URL {
+        let folder = recording.url.deletingLastPathComponent()
+        guard Self.hasSpace(for: size, in: folder) else { throw WritingFailure.noSpace }
+        let target = FileNaming.freeVideoURL(
+            in: folder, baseName: FileNaming.baseName(title: "\(recording.name) – \(suffix)", date: recording.date))
+        currentTarget = target
+        defer { currentTarget = nil }
+        if let write {
+            try await write(target, progress)
+        } else {
+            try await RecordingExporter.export(recording.url, parts: parts, options: options, to: target, progress: progress)
+        }
+        try? store(for: recording.url).copy(from: recording.url, to: target, titleSuffix: suffix, parts: parts)
+        return target
+    }
+
+    private enum WritingFailure: LocalizedError {
+        case noSpace
+
+        var errorDescription: String? { String(localized: "There is not enough free space for the copy.") }
+    }
+
+    private static func hasSpace(for size: Int64, in folder: URL) -> Bool {
+        // A new URL, because URL objects cache what they have read.
+        let free = (try? URL(fileURLWithPath: folder.path).resourceValues(forKeys: [.volumeAvailableCapacityKey]))?
+            .volumeAvailableCapacity
+        return free.map { Int64($0) >= size + AppModel.minimumFreeSpace } ?? true
     }
 
     /// Mentions the recording by name if a different one is selected by now.

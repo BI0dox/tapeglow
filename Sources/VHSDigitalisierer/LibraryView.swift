@@ -36,7 +36,10 @@ struct SidebarView: View {
                         // While a copy is being created, its recording stays selected.
                         .selectionDisabled(library.isExporting && recording.url != library.selection)
                         .contextMenu {
-                            Button("Remove …", role: .destructive) { library.removing = recording }
+                            Button("Watch on TV") { model.watch(meant(by: recording), from: 0) }
+                                .disabled(recordingTime != nil)
+                            Divider()
+                            Button("Remove …", role: .destructive) { library.removing = meant(by: recording) }
                                 .disabled(library.isBusy)
                         }
                 }
@@ -46,27 +49,36 @@ struct SidebarView: View {
                         .selectionDisabled()
                 }
             }
+            moments
         }
         .listStyle(.sidebar)
         .onDeleteCommand {
-            if page == .library, !library.isBusy { library.removing = library.selected }
+            if page == .library, !library.isBusy, let selected = library.selected { library.removing = meant(by: selected) }
         }
         .confirmationDialog(
-            "Remove “\(library.removing.map(library.title) ?? "")”?",
-            isPresented: Binding { library.removing != nil } set: { if !$0 { library.removing = nil } },
-            presenting: library.removing
-        ) { recording in
-            if canRemoveCopy(of: recording) {
-                Button("Remove Recording Only", role: .destructive) { model.remove(recording) }
-                Button("Remove Backup Copy as Well", role: .destructive) { model.remove(recording, withCopy: true) }
+            question,
+            isPresented: Binding { !library.removing.isEmpty } set: { if !$0 { library.removing = [] } },
+            presenting: library.removing.isEmpty ? nil : library.removing
+        ) { recordings in
+            if canRemoveCopies(of: recordings) {
+                Button(recordings.count > 1 ? "Remove Recordings Only" : "Remove Recording Only", role: .destructive) {
+                    model.remove(recordings)
+                }
+                Button(recordings.count > 1 ? "Remove Backup Copies as Well" : "Remove Backup Copy as Well", role: .destructive) {
+                    model.remove(recordings, withCopies: true)
+                }
             } else {
-                Button("Move to Trash", role: .destructive) { model.remove(recording) }
+                Button("Move to Trash", role: .destructive) { model.remove(recordings) }
             }
             Button("Cancel", role: .cancel) {}
-        } message: { recording in
-            if canRemoveCopy(of: recording) {
+        } message: { recordings in
+            if canRemoveCopies(of: recordings) {
                 Text("What you remove will be moved to the Trash with its details. You can put it back from there.")
-            } else if model.backup.includes(recording.url) {
+            } else if recordings.count > 1 {
+                Text(recordings.contains { model.backup.includes($0.url) }
+                    ? "The videos and their details will be moved to the Trash. You can put them back from there. Their backup copies stay, because the backup disk is not connected."
+                    : "The videos and their details will be moved to the Trash. You can put them back from there.")
+            } else if model.backup.includes(recordings[0].url) {
                 Text("The video and its details will be moved to the Trash. You can put them back from there. The backup disk is not connected. To remove the backup copy as well, connect the disk first.")
             } else {
                 Text("The video and its details will be moved to the Trash. You can put them back from there.")
@@ -78,16 +90,59 @@ struct SidebarView: View {
             model.addVideos(files)
             return true
         }
-        .searchable(text: $library.search, placement: .sidebar, prompt: "Title, year, person …")
+        .searchable(text: $library.search, placement: .sidebar, prompt: "Title, person, spoken word …")
         .onAppear(perform: refresh)
         .onChange(of: page) { refresh() }
         .onReceive(model.$folder.dropFirst().receive(on: RunLoop.main)) { _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }
 
-    private func canRemoveCopy(of recording: Recording) -> Bool {
-        model.backup.isAvailable && model.backup.includes(recording.url)
+    private func canRemoveCopies(of recordings: [Recording]) -> Bool {
+        model.backup.isAvailable && recordings.contains { model.backup.includes($0.url) }
     }
+
+    /// A right-click on one of several selected recordings means all of them.
+    private func meant(by recording: Recording) -> [Recording] {
+        let batch = library.batch
+        return batch.contains(recording) ? batch : [recording]
+    }
+
+    private var question: Text {
+        library.removing.count > 1 ? Text("Remove \(library.removing.count) recordings?")
+            : Text("Remove “\(library.removing.first.map(library.title) ?? "")”?")
+    }
+
+    /// What was found in the spoken words. The same words can come up very often, and the list stays short.
+    @ViewBuilder private var moments: some View {
+        if !library.moments.isEmpty {
+            Section("Spoken Words") {
+                ForEach(library.moments.prefix(Self.momentLimit)) { moment in
+                    Button {
+                        library.open(moment)
+                        model.page = .library
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("“\(moment.text)”").lineLimit(2)
+                            Text("\(library.recordings.first { $0.url == moment.url }.map(library.title) ?? ""), \(Format.time(moment.time))")
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Play from here")
+                    .disabled(library.isExporting && moment.url != library.selection)
+                    .selectionDisabled()
+                }
+                if library.moments.count > Self.momentLimit {
+                    Text("\(library.moments.count - Self.momentLimit) more. Add another word to narrow it down.")
+                        .font(.caption).foregroundStyle(.secondary).selectionDisabled()
+                }
+            }
+        }
+    }
+
+    private static let momentLimit = 50
 
     @ViewBuilder private var addVideos: some View {
         if let progress = library.importProgress {
@@ -104,17 +159,24 @@ struct SidebarView: View {
         }
     }
 
-    private var selection: Binding<Item?> {
+    private var selection: Binding<Set<Item>> {
         Binding {
-            page == .capture ? .capture : library.selection.map(Item.recording)
-        } set: { item in
-            switch item {
-            case .shelves: model.openShelves()
-            case .capture: model.page = .capture
-            case .recording(let url):
-                library.selection = url
+            if page == .capture { return [.capture] }
+            let batch = library.batch
+            return Set(batch.isEmpty ? [library.selection].compactMap { $0 }.map(Item.recording) : batch.map { .recording($0.url) })
+        } set: { items in
+            let urls = Set(items.compactMap { item -> URL? in
+                if case .recording(let url) = item { return url }
+                return nil
+            })
+            if items.contains(.shelves) {
+                model.openShelves()
+            } else if items.contains(.capture), urls.isEmpty || page != .capture {
+                // Added to recordings with the Command key, it still can only be shown alone.
+                model.page = .capture
+            } else if !urls.isEmpty {
+                library.select(urls)
                 model.page = .library
-            case nil: break
             }
         }
     }
@@ -127,7 +189,9 @@ struct LibraryDetail: View {
     let isRecording: Bool
 
     var body: some View {
-        if let recording = library.selected {
+        if !library.batch.isEmpty {
+            BatchView(library: library, speech: library.speech, isRecording: isRecording)
+        } else if let recording = library.selected {
             DetailView(library: library, recording: recording, isRecording: isRecording)
         } else {
             ContentUnavailableView(

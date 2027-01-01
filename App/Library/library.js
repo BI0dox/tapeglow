@@ -2346,6 +2346,25 @@ on('fullscreen', m => {
 });
 $('fs').onclick = () => enter();
 $('fsx').onclick = leave;
+// The real television: the app plays the film there, and the tape waits meanwhile
+function onTV() {
+    const t = player.tape;
+    if (!t || player.busy || moving || auto) return;
+    player.mode = 'pause';
+    armed = null;
+    whirr(0);
+    ui();
+    send('tv', { id: t.id, position: t.pos });
+}
+$('tv').onclick = $('ftv').onclick = onTV;
+on('watched', m => {
+    const t = player.tape;
+    if (!t || t.id != m.id) return;
+    t.pos = m.position;
+    if (t.own) t.own.currentTime = t.pos;
+    save();
+    ui();
+});
 el.addEventListener('click', () => full && wakeUi());
 
 /* ---------- Controls ---------- */
@@ -2406,7 +2425,7 @@ function ui() {
     $('play').innerHTML = p.mode == 'play' ? PAUSE : PLAY;
     $('play').setAttribute('aria-label', tr(p.mode == 'play' ? 'pause' : 'play'));
     $('play').title = $('fplay').title = tr('playPause');
-    for (const b of ['rew', 'play', 'ffw', 'ej', 'fs']) $(b).disabled = p.busy;
+    for (const b of ['rew', 'play', 'ffw', 'ej', 'fs', 'tv', 'ftv']) $(b).disabled = p.busy;
     $('full').classList.toggle('off', !full);
     document.querySelector('header').classList.toggle('off', full || moving || !!auto);
     $('fplay').innerHTML = p.mode == 'play' ? PAUSE : PLAY;

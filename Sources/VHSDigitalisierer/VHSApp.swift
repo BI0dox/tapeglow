@@ -99,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     #endif
 
-    private(set) lazy var updater = Updater { [model] in model.status.isRecording || model.library.isBusy || model.backup.isBusy }
+    private(set) lazy var updater = Updater { [model] in model.status.isRecording || model.library.isBusy || model.library.speech.isBusy || model.backup.isBusy || model.tv != nil }
 
     func application(_ application: NSApplication, open urls: [URL]) {
         model.openVideos(urls.filter(\.isFileURL))

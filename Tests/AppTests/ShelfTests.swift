@@ -112,6 +112,16 @@ final class ShelfTests: XCTestCase {
         let pixel = try XCTUnwrap(color)
         XCTAssertGreaterThan(max(pixel[0], pixel[1]), pixel[2] + 30, "\(pixel)")
 
+        // The film moves to the television and back.
+        try await js(model, "document.getElementById('tv').click()")
+        try await wait("the television opens") { model.tv != nil }
+        XCTAssertEqual(model.tv?.film.recording, recording)
+        model.tv?.playback.seek(to: 3)
+        try await wait("the television moves") { abs((model.tv?.playback.player.currentTime().seconds ?? 0) - 3) < 0.2 }
+        model.showsShelves = true
+        model.closeTV()
+        try await wait("the tape goes on from there") { try await js(model, "return Math.abs(library.state.time - 3) < 0.3") as? Bool == true }
+
         try await js(model, "library.parts.shelves()[0].name = 'Our films'; document.getElementById('new').click()")
         try await wait("the shelves are saved") {
             guard let data = ArchiveStore(folder: folder).shelves(),

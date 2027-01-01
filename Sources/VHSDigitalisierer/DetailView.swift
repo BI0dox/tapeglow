@@ -37,6 +37,11 @@ struct DetailView: View {
                     Label("Play", systemImage: "play")
                 }
                 .help("Play")
+                Button { library.onWatch([recording], 0) } label: {
+                    Label("Watch on TV", systemImage: "airplayvideo")
+                }
+                .help("Watch on TV")
+                .disabled(isRecording)
                 Button { NSWorkspace.shared.activateFileViewerSelecting([recording.url]) } label: {
                     Label("Show in Finder", systemImage: "folder")
                 }

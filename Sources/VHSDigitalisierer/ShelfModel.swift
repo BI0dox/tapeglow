@@ -196,6 +196,11 @@ final class ShelfModel: NSObject {
         send("open", ["id": recording.url.lastPathComponent, "fresh": isNew, "tapes": lastTapes])
     }
 
+    /// The television has shown the film up to here.
+    func watched(_ recording: Recording, until time: Double) {
+        send("watched", ["id": recording.url.lastPathComponent, "position": time])
+    }
+
     private func start() {
         refresh()
         files.update(library.recordings)
@@ -228,6 +233,9 @@ final class ShelfModel: NSObject {
             if let (recording, isNew) = waiting { open(recording, isNew: isNew) }
         case "back": model?.showsShelves = false
         case "choose": model?.chooseVideos()
+        case "tv":
+            guard let recording = recording(values) else { return }
+            model?.watch([recording], from: values["position"] as? Double ?? 0)
         case "edit":
             guard let recording = recording(values) else { return }
             library.search = ""

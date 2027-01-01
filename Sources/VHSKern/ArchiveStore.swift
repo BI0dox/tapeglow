@@ -13,17 +13,20 @@ public struct ArchiveStore: Sendable {
     public static func folder(in videos: URL) -> URL { videos.appendingPathComponent("VHS-Archiv", isDirectory: true) }
 
     /// Names of the files that can belong to a video.
-    static func details(of name: String) -> [String] { [".json", ".jpg", ".cover"].map { name + $0 } }
+    static func details(of name: String) -> [String] { [".json", ".jpg", ".cover", ".speech"].map { name + $0 } }
 
     private func infoURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".json") }
     public func coverURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".jpg") }
     /// A cover that was designed for the tape in the library, with all its pictures.
     public func designURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".cover") }
+    /// What is said in the video.
+    private func speechURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".speech") }
+    private func detailURLs(_ video: URL) -> [URL] { Self.details(of: video.lastPathComponent).map(folder.appendingPathComponent) }
     private var shelvesURL: URL { folder.appendingPathComponent("library.shelves") }
 
     /// Whether there are details or a photo for this file name, even if the video itself is missing.
     public func hasEntry(for video: URL) -> Bool {
-        [infoURL(video), coverURL(video), designURL(video)].contains { FileManager.default.fileExists(atPath: $0.path) }
+        detailURLs(video).contains { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     public func info(for video: URL) -> RecordingInfo? {
@@ -74,7 +77,7 @@ public struct ArchiveStore: Sendable {
     public func trash(_ video: URL) throws {
         // If this fails, for example on a disk without a Trash, everything stays together.
         try FileManager.default.trashItem(at: video, resultingItemURL: nil)
-        for file in [infoURL(video), coverURL(video), designURL(video)] where FileManager.default.fileExists(atPath: file.path) {
+        for file in detailURLs(video) where FileManager.default.fileExists(atPath: file.path) {
             try? FileManager.default.trashItem(at: file, resultingItemURL: nil)
         }
     }
@@ -82,7 +85,7 @@ public struct ArchiveStore: Sendable {
     /// Copies details and photo unchanged to the folder of a backup copy.
     func mirror(_ video: URL, to copy: URL) throws {
         let target = ArchiveStore(folder: copy.deletingLastPathComponent())
-        for (from, to) in [(infoURL(video), target.infoURL(copy)), (coverURL(video), target.coverURL(copy)), (designURL(video), target.designURL(copy))] {
+        for (from, to) in zip(detailURLs(video), target.detailURLs(copy)) {
             guard FileManager.default.fileExists(atPath: from.path) else { continue }
             let data = try Data(contentsOf: from)
             guard data != (try? Data(contentsOf: to)) else { continue }
@@ -110,6 +113,32 @@ public struct ArchiveStore: Sendable {
         if FileManager.default.fileExists(atPath: design.path) {
             try Data(contentsOf: design).write(to: designURL(copy), options: .atomic)
         }
+        if let parts, let transcript = transcript(for: video) {
+            try save(transcript.moved(into: parts, size: Self.size(of: copy)), for: copy)
+        }
+    }
+
+    // MARK: Speech
+
+    /// nil if nobody has listened to this video yet.
+    public func transcript(for video: URL) -> Transcript? {
+        guard let data = try? Data(contentsOf: speechURL(video)),
+              let transcript = try? JSONDecoder().decode(Transcript.self, from: data) else { return nil }
+        return transcript.size == Self.size(of: video) ? transcript : nil
+    }
+
+    public func save(_ transcript: Transcript, for video: URL) throws {
+        try createFolder()
+        try JSONEncoder().encode(transcript).write(to: speechURL(video), options: .atomic)
+    }
+
+    /// Changes whenever there is a new transcript. nil without one.
+    public func transcriptDate(for video: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: speechURL(video).path))?[.modificationDate] as? Date
+    }
+
+    static func size(of file: URL) -> Int64 {
+        ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.int64Value ?? 0
     }
 
     // MARK: Library

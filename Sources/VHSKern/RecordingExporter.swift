@@ -156,6 +156,13 @@ public enum RecordingExporter {
     /// Whether a picture shown at this size becomes larger in a copy for big televisions.
     public static func canEnlarge(width: Int, height: Int) -> Bool { PictureEnlarger.size(width: width, height: height) != nil }
 
+    public static func canEnlarge(_ source: URL) async -> Bool {
+        guard let video = try? await AVURLAsset(url: source).loadTracks(withMediaType: .video).first,
+              let format = try? await video.load(.formatDescriptions).first else { return false }
+        let size = CMVideoFormatDescriptionGetDimensions(format)
+        return PictureEnlarger.size(width: Int(size.width), height: Int(size.height), pixel: pixelAspect(format)) != nil
+    }
+
     /// Picture at `time` before and after enhancing.
     public static func comparison(
         _ source: URL, at time: Double, strength: EnhancementStrength, tones: ToneRange,
