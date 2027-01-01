@@ -50,7 +50,7 @@ shoot() { # state, file name, language
 # Every view in several window sizes; fails if the app crashes along the way.
 VHS_DEMO_PROBE=1 shoot ohne-geraet fenstergroessen
 
-for state in ohne-geraet aufnahme raender verbessern infos teilen kapitel schneiden korrektur datum einrichtung einrichtung-fertig ordner erinnerung; do shoot "$state" "$state"; done
+for state in ohne-geraet aufnahme raender verbessern infos teilen kapitel schneiden korrektur datum einrichtung einrichtung-fertig ordner erinnerung gesprochenes suche mehrere fernseher; do shoot "$state" "$state"; done
 shoot aufnahme aufnahme-deutsch de
 shoot infos infos-deutsch de
 shoot ordner ordner-deutsch de
@@ -64,6 +64,9 @@ shoot erinnerung erinnerung-fr fr
 shoot entfernen entfernen-deutsch de
 shoot entfernen-sicherung entfernen-sicherung-deutsch de
 shoot einrichtung einrichtung-deutsch de
+for state in suche mehrere fernseher; do shoot "$state" "$state-deutsch" de; done
+shoot suche suche-fr fr
+shoot mehrere mehrere-es es
 # French and Spanish texts are often longer, so the fullest views are shown.
 for language in fr es; do
     for state in aufnahme raender verbessern schneiden einrichtung; do

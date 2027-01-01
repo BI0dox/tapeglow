@@ -35,6 +35,8 @@ final class AppModel: ObservableObject {
     @Published var showsSetup = false
     /// Videos that could move from “Movies” to the folder of the app. Set while the question is showing.
     @Published var movable: [Recording]?
+    /// Recordings are being shown on a television.
+    @Published private(set) var tv: TVModel? { didSet { updateMonitorVolume() } }
     @Published private(set) var signal = SignalCheck()
     @Published var access = Access.unknown
     @Published var videoDevices: [DeviceInfo] = []
@@ -148,6 +150,7 @@ final class AppModel: ObservableObject {
         stopAfterMinutes = defaults.integer(forKey: "stopAfterMinutes")
         stopWhenIdle = defaults.object(forKey: "stopWhenIdle") as? Bool ?? true
         library.onDetailsChange = { [backup] in backup.detailsChanged($0) }
+        library.onWatch = { [weak self] in self?.watch($0, from: $1) }
         shelf.model = self
         // Moving takes only a moment. If the app was ended just then, the rest follows before anything is shown.
         if isUndecided, let names = defaults.stringArray(forKey: "folderMove") { move(names) }
@@ -176,7 +179,7 @@ final class AppModel: ObservableObject {
     }
 
     /// A VCR that is still running must not be heard over a film in the library.
-    private func updateMonitorVolume() { engine.setMonitorVolume(showsShelves ? 0 : Float(monitorVolume)) }
+    private func updateMonitorVolume() { engine.setMonitorVolume(showsShelves || tv != nil ? 0 : Float(monitorVolume)) }
 
     func requestAccess() async {
         let result = await CaptureEngine.requestAccess()
@@ -238,6 +241,7 @@ final class AppModel: ObservableObject {
 
     func moveToHome(_ recordings: [Recording]) {
         let names = recordings.map(\.url.lastPathComponent)
+        library.speech.cancelAll()
         // A copy to the backup disk could be reading one of the files.
         backup.cancelThen { [self] in
             store(names, "folderMove")
@@ -334,7 +338,7 @@ final class AppModel: ObservableObject {
     // MARK: Recording
 
     /// Doing both at once could cost frames, so recording waits until a running copy is finished.
-    var canRecord: Bool { status.hasPicture && !status.isRecording && !isStopping && !library.isBusy && !showsSetup && movable == nil }
+    var canRecord: Bool { status.hasPicture && !status.isRecording && !isStopping && !library.isBusy && !showsSetup && movable == nil && tv == nil }
 
     var settings: RecordingSettings {
         RecordingSettings(
@@ -381,6 +385,7 @@ final class AppModel: ObservableObject {
         recordingTitle = title
         library.cancelAnalysis()
         library.cancelDateSearch()
+        library.speech.isPaused = true
         backup.isPaused = true
         status.isRecording = true
     }
@@ -390,6 +395,25 @@ final class AppModel: ObservableObject {
         isStopping = true
         stopReason = reason
         engine.stopRecording()
+    }
+
+    /// What someone has selected in the sidebar.
+    func show(_ items: Set<SidebarView.Item>) {
+        let urls = Set(items.compactMap { item -> URL? in
+            if case .recording(let url) = item { return url }
+            return nil
+        })
+        // “Select All” takes the two entries at the top along, but means the recordings.
+        let isAll = !urls.isEmpty && items.isSuperset(of: [.shelves, .capture])
+        if items.contains(.shelves), !isAll {
+            openShelves()
+        } else if items.contains(.capture), !isAll, urls.isEmpty || page != .capture {
+            // Added to recordings with the Command key, it can still only be shown alone.
+            page = .capture
+        } else if !urls.isEmpty {
+            library.select(urls)
+            page = .library
+        }
     }
 
     func showLastRecording() {
@@ -474,6 +498,7 @@ final class AppModel: ObservableObject {
     private func recordingEnded() {
         isStopping = false
         status.isRecording = false
+        library.speech.isPaused = false
         backup.isPaused = false
         recordingURL = nil
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
@@ -549,6 +574,29 @@ final class AppModel: ObservableObject {
             }
             if let problem { notice = Notice(title: String(localized: "Some videos could not be added"), text: problem) }
         }
+    }
+
+    // MARK: Television
+
+    /// Plays recordings on a television. Not while recording, because reading a second video could cost frames.
+    func watch(_ recordings: [Recording], from start: Double) {
+        guard tv == nil, !recordings.isEmpty, !status.isRecording, !isStopping else { return }
+        tv = TVModel(
+            films: recordings.map { TVModel.Film(recording: $0, title: library.title(of: $0), cuts: library.cuts(of: $0)) }, start: start)
+    }
+
+    func closeTV() {
+        guard let tv else { return }
+        let time = tv.close()
+        // The tape in the library goes on from there.
+        if showsShelves { shelf.watched(tv.film.recording, until: time) }
+        self.tv = nil
+    }
+
+    // MARK: Removing
+
+    func remove(_ recordings: [Recording], withCopies: Bool = false) {
+        for recording in recordings { remove(recording, withCopy: withCopies && backup.includes(recording.url)) }
     }
 
     /// - Parameter withCopy: Whether the copy on the backup disk goes to the Trash as well.

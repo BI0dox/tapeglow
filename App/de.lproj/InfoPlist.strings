@@ -4,3 +4,4 @@
 "NSPhotoLibraryAddUsageDescription" = "Damit kann die App fertige Videos in Apple Fotos ablegen. Sie sieht deine vorhandenen Fotos nicht.";
 "NSRemovableVolumesUsageDescription" = "Damit kann die App Sicherungskopien deiner Aufnahmen auf einer externen Festplatte speichern.";
 "NSNetworkVolumesUsageDescription" = "Damit kann die App Sicherungskopien deiner Aufnahmen auf einem Netzlaufwerk speichern.";
+"NSSpeechRecognitionUsageDescription" = "Damit findet die App gesprochene Wörter in deinen Aufnahmen. Das passiert auf deinem Mac.";

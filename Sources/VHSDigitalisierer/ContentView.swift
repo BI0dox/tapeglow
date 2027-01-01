@@ -10,6 +10,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $model.showsSetup, onDismiss: model.setupClosed) { SetupView(model: model) }
         .sheet(item: Binding { model.movable.map(MoveView.Videos.init) } set: { _ in }) { MoveView(model: model, videos: $0.list) }
+        .sheet(item: Binding { model.tv } set: { if $0 == nil { model.closeTV() } }) { TVView(tv: $0, close: model.closeTV) }
         // While the setup is open, it shows the messages itself.
         .alert(item: Binding { model.showsSetup || model.movable != nil ? nil : model.notice } set: { model.notice = $0 }) { notice in
             Alert(title: Text(notice.title), message: Text(notice.text), dismissButton: .default(Text("OK")))

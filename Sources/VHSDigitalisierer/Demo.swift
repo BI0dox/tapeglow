@@ -12,6 +12,7 @@ enum Demo: String, CaseIterable {
     case kapitel, schneiden, korrektur, datum, einrichtung, einrichtungFertig = "einrichtung-fertig"
     case bibliothek, bibliothekFilm = "bibliothek-film", bibliothekEinband = "bibliothek-einband"
     case erinnerung, entfernen, entfernenSicherung = "entfernen-sicherung", ordner
+    case gesprochenes, suche, mehrere, fernseher
 
     static let current = ProcessInfo.processInfo.environment["VHS_DEMO"].flatMap(Demo.init)
 
@@ -93,6 +94,25 @@ enum Demo: String, CaseIterable {
             ]
             library.page = .info
             model.page = .library
+        case .gesprochenes, .suche:
+            let phrases = [
+                (74.0, "Look, the ferry is turning around already."), (81, "Peter, hold on to your hat!"),
+                (352, "How high is the tower going to be?"), (359, "Higher than Grandma Rose."),
+                (2_031, "Happy birthday, dear Peter, happy birthday to you."), (2_044, "Now blow out the candles, all eight of them."),
+                (2_060, "What did you wish for?"), (3_012, "And this is our hotel. The birthday guests are upstairs."),
+            ].map { Transcript.Phrase(time: $0.0, text: $0.1) }
+            try ArchiveStore(folder: folder).save(Transcript(language: "en_US", size: first.size, phrases: phrases), for: first.url)
+            library.refresh(folder: folder, recording: nil)
+            if self == .suche { library.search = "birthday" }
+            library.page = .chapters
+            library.showsSpoken = true
+            model.page = .library
+        case .mehrere:
+            library.select(Set(library.recordings.map(\.url)))
+            model.page = .library
+        case .fernseher:
+            model.page = .library
+            model.watch(Array(library.recordings.prefix(2)), from: 0)
         case .aufnahme, .raender:
             model.videoDevices = [DeviceInfo(id: "v", name: "AV to USB2.0", isUSB: true)]
             model.audioDevices = [DeviceInfo(id: "a", name: "AV to USB2.0 Mic", isUSB: true)]
@@ -124,13 +144,13 @@ enum Demo: String, CaseIterable {
                 library.setAdjustments(PictureAdjustments(brightness: 0.3, saturation: 0.2, warmth: -0.25))
                 library.cutOut(0...12, of: first)
             }
-            if self == .entfernen { library.removing = first }
+            if self == .entfernen { library.removing = [first] }
             if self == .entfernenSicherung {
                 let disk = folder.deletingLastPathComponent().appendingPathComponent("Backup disk", isDirectory: true)
                 try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
                 model.backup.use(disk)
                 model.backup.add([first.url])
-                library.removing = first
+                library.removing = [first]
             }
             library.page = self == .infos ? .info : self == .teilen ? .share : .enhance
             model.page = .library

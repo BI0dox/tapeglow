@@ -9,6 +9,8 @@ final class ChapterPlayer: ObservableObject {
     @Published private(set) var images: [Double: CGImage] = [:]
     /// Parts that playing jumps over. Moving there by hand still shows them.
     var cuts: [Cut] = []
+    /// Called instead of playing a cut that lasts until the end.
+    var onLastCut: () -> Void = {}
     private var observer: Any?
 
     /// - Parameter interval: Seconds between two updates of `time`.
@@ -28,7 +30,10 @@ final class ChapterPlayer: ObservableObject {
         time = seconds
         guard player.rate > 0, seconds - before < 1,
               let cut = cuts.first(where: { before < $0.start && seconds >= $0.start && seconds < $0.end }) else { return }
-        if let end = player.currentItem?.duration.seconds, cut.end >= end - 0.1 { return player.pause() }
+        if let end = player.currentItem?.duration.seconds, cut.end >= end - 0.1 {
+            player.pause()
+            return onLastCut()
+        }
         seek(to: cut.end)
     }
 
@@ -115,12 +120,29 @@ struct ChaptersView: View {
             .background(.black, ignoresSafeAreaEdges: .bottom)
             .inspector(isPresented: .constant(true)) {
                 VStack(spacing: 0) {
-                    list
-                    footer.padding(20)
+                    Picker("Show", selection: $library.showsSpoken) {
+                        Text("Chapters").tag(false)
+                        Text("Spoken Words").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .padding(16)
+                    if library.showsSpoken {
+                        SpokenList(
+                            library: library, speech: library.speech, recording: recording, isRecording: isRecording,
+                            time: playback.time, jump: playback.jump)
+                    } else {
+                        list
+                        footer.padding(20)
+                    }
                 }
                 .inspectorColumnWidth(min: 290, ideal: 320, max: 400)
             }
-            .onAppear { playback.open(recording.url) }
+            .onAppear {
+                playback.open(recording.url)
+                playMoment()
+            }
+            .onChange(of: library.jump) { playMoment() }
             .onDisappear(perform: playback.close)
             .task(id: "\(isRecording)\(library.info(for: recording).chapters == nil)") {
                 if !isRecording, library.info(for: recording).chapters == nil { library.analyze() }
@@ -128,6 +150,13 @@ struct ChaptersView: View {
             .task(id: chapters.map(\.time)) { await playback.loadImages(of: recording.url, at: chapters.map(\.time)) }
             // A player, pictures and text fields of its own for each recording.
             .id(recording)
+    }
+
+    /// Plays what was found in the list on the left.
+    private func playMoment() {
+        guard let moment = library.jump, moment.url == recording.url else { return }
+        library.jump = nil
+        playback.jump(to: moment.time)
     }
 
     private var chapters: [Chapter] { library.chapters(of: recording) }

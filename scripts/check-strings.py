@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parent.parent
 IGNORED = {
     "Tapeglow", "AppleLanguages", "SUPublicEDKey", "English", "Deutsch", "Français", "Español", "16:9", "VHS-Archiv", "% (unlesbar)", "% (%).%", "% – %",
     "yyyy-MM-dd HH.mm", "Recording a VHS tape", "Creating an enhanced copy",
-    "Copying recordings to the backup disk", "/Volumes", ".DS_Store", "SUHasLaunchedBefore", "Playing a tape", "library (unlesbar)",
+    "Copying recordings to the backup disk", "/Volumes", ".DS_Store", "SUHasLaunchedBefore", "Playing a tape", "Listening to recordings", "Creating several copies", "Playing on a television", "en-US", "en_US", "library (unlesbar)",
     # Folders and answers of LibraryFiles.swift
     "Library", "../../App/Library", "%/Stills", "Range", "bytes */%", "bytes %-%/%",
     "Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Cache-Control",
