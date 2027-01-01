@@ -35,6 +35,10 @@ struct SidebarView: View {
                         .tag(Item.recording(recording.url))
                         // While a copy is being created, its recording stays selected.
                         .selectionDisabled(library.isExporting && recording.url != library.selection)
+                        .contextMenu {
+                            Button("Remove …", role: .destructive) { library.removing = recording }
+                                .disabled(library.isBusy)
+                        }
                 }
                 if library.visibleRecordings.isEmpty {
                     Text(library.recordings.isEmpty ? "No recordings yet" : "Nothing found")
@@ -44,6 +48,30 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .onDeleteCommand {
+            if page == .library, !library.isBusy { library.removing = library.selected }
+        }
+        .confirmationDialog(
+            "Remove “\(library.removing.map(library.title) ?? "")”?",
+            isPresented: Binding { library.removing != nil } set: { if !$0 { library.removing = nil } },
+            presenting: library.removing
+        ) { recording in
+            if canRemoveCopy(of: recording) {
+                Button("Remove Recording Only", role: .destructive) { model.remove(recording) }
+                Button("Remove Backup Copy as Well", role: .destructive) { model.remove(recording, withCopy: true) }
+            } else {
+                Button("Move to Trash", role: .destructive) { model.remove(recording) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { recording in
+            if canRemoveCopy(of: recording) {
+                Text("What you remove will be moved to the Trash with its details. You can put it back from there.")
+            } else if model.backup.includes(recording.url) {
+                Text("The video and its details will be moved to the Trash. You can put them back from there. The backup disk is not connected. To remove the backup copy as well, connect the disk first.")
+            } else {
+                Text("The video and its details will be moved to the Trash. You can put them back from there.")
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { addVideos.padding(12) }
         .dropDestination(for: URL.self) { files, _ in
             guard model.canAddVideos else { return false }
@@ -55,6 +83,10 @@ struct SidebarView: View {
         .onChange(of: page) { refresh() }
         .onReceive(model.$folder.dropFirst().receive(on: RunLoop.main)) { _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    private func canRemoveCopy(of recording: Recording) -> Bool {
+        model.backup.isAvailable && model.backup.includes(recording.url)
     }
 
     @ViewBuilder private var addVideos: some View {

@@ -127,6 +127,38 @@ final class ShelfTests: XCTestCase {
     }
 
     /// A whole tape has several gigabytes. Only the needed parts may be read, and the table of contents lies at the very end.
+    /// Collects the answer, and like WebKit does not want one after the end.
+    private final class Request: NSObject, WKURLSchemeTask {
+        let request: URLRequest
+        private(set) var bytes = 0
+        private(set) var calls = 0
+        private(set) var isFinished = false
+
+        init(_ url: URL) { request = URLRequest(url: url) }
+        func didReceive(_ response: URLResponse) { calls += 1 }
+        func didReceive(_ data: Data) { calls += 1; bytes += data.count }
+        func didFinish() { calls += 1; isFinished = true }
+        func didFailWithError(_ error: Error) { calls += 1 }
+    }
+
+    /// WebKit raises an exception for an answer to a stopped request. That used to crash the app later on.
+    func testStoppedRequestsGetNoAnswer() async throws {
+        let video = try film("Holiday.mp4")
+        let library = model().library
+        library.refresh(folder: folder, recording: nil)
+        let files = LibraryFiles()
+        files.update(library.recordings)
+        let view = WKWebView()
+        let address = try XCTUnwrap(URL(string: "\(LibraryFiles.scheme)://library/video/Holiday.mp4"))
+        let stopped = Request(address), other = Request(address)
+        files.webView(view, start: stopped)
+        files.webView(view, stop: stopped)
+        files.webView(view, start: other)
+        try await wait("the other request is answered") { other.isFinished }
+        XCTAssertEqual(stopped.calls, 0)
+        XCTAssertEqual(other.bytes, try Data(contentsOf: video).count)
+    }
+
     func testPlaysHugeFilmsWithoutReadingThemWhole() async throws {
         let video = try film("Whole tape.mp4")
         let gap = 3 << 30

@@ -9,8 +9,9 @@ struct ContentView: View {
             if model.showsShelves { ShelfView(shelf: model.shelf) } else { editor }
         }
         .sheet(isPresented: $model.showsSetup, onDismiss: model.setupClosed) { SetupView(model: model) }
+        .sheet(item: Binding { model.movable.map(MoveView.Videos.init) } set: { _ in }) { MoveView(model: model, videos: $0.list) }
         // While the setup is open, it shows the messages itself.
-        .alert(item: Binding { model.showsSetup ? nil : model.notice } set: { model.notice = $0 }) { notice in
+        .alert(item: Binding { model.showsSetup || model.movable != nil ? nil : model.notice } set: { model.notice = $0 }) { notice in
             Alert(title: Text(notice.title), message: Text(notice.text), dismissButton: .default(Text("OK")))
         }
     }

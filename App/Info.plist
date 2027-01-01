@@ -10,8 +10,8 @@
 	<key>CFBundleIdentifier</key><string>de.vhs-digitalisierer.app</string>
 	<key>CFBundleName</key><string>Tapeglow</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>2.0</string>
-	<key>CFBundleVersion</key><string>10</string>
+	<key>CFBundleShortVersionString</key><string>2.1</string>
+	<key>CFBundleVersion</key><string>11</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

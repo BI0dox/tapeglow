@@ -15,6 +15,24 @@ app="build/Tapeglow Demo.app"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+# The system sometimes never answers screencapture, which would use up the time of the whole run.
+capture() { # window, file
+    local pid
+    for _ in 1 2 3; do
+        screencapture -x -o "$1" "$2" &
+        pid=$!
+        for _ in $(seq 40); do kill -0 $pid 2>/dev/null || break; sleep 0.5; done
+        if ! kill -0 $pid 2>/dev/null; then
+            if wait $pid; then return 0; fi
+        fi
+        kill -9 $pid 2>/dev/null || true
+        wait $pid 2>/dev/null || true
+        echo "No picture from screencapture for $2"
+        sleep 2
+    done
+    return 1
+}
+
 shoot() { # state, file name, language
     local state="$1" name="$2" language="${3:-en}"
     rm -f "$work/fenster"
@@ -24,7 +42,7 @@ shoot() { # state, file name, language
     [[ -s "$work/fenster" ]] || { echo "No window for $state"; kill $pid; return 1; }
     # The library takes its picture itself.
     if [[ -s "$work/fenster.png" ]]; then mv "$work/fenster.png" "$target/$name.png"
-    else screencapture -x -o "$(cat "$work/fenster")" "$target/$name.png"; fi
+    else capture "$(cat "$work/fenster")" "$target/$name.png" || { kill $pid; return 1; }; fi
     kill $pid
     wait $pid 2>/dev/null || true
 }
@@ -32,13 +50,19 @@ shoot() { # state, file name, language
 # Every view in several window sizes; fails if the app crashes along the way.
 VHS_DEMO_PROBE=1 shoot ohne-geraet fenstergroessen
 
-for state in ohne-geraet aufnahme raender verbessern infos teilen kapitel schneiden korrektur datum einrichtung einrichtung-fertig; do shoot "$state" "$state"; done
+for state in ohne-geraet aufnahme raender verbessern infos teilen kapitel schneiden korrektur datum einrichtung einrichtung-fertig ordner erinnerung; do shoot "$state" "$state"; done
 shoot aufnahme aufnahme-deutsch de
 shoot infos infos-deutsch de
+shoot ordner ordner-deutsch de
+shoot ordner ordner-fr fr
 shoot kapitel kapitel-deutsch de
 shoot schneiden schneiden-deutsch de
 shoot korrektur korrektur-deutsch de
 shoot datum datum-deutsch de
+shoot erinnerung erinnerung-deutsch de
+shoot erinnerung erinnerung-fr fr
+shoot entfernen entfernen-deutsch de
+shoot entfernen-sicherung entfernen-sicherung-deutsch de
 shoot einrichtung einrichtung-deutsch de
 # French and Spanish texts are often longer, so the fullest views are shown.
 for language in fr es; do

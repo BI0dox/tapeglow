@@ -33,6 +33,8 @@ final class AppModel: ObservableObject {
     @Published var showsSettings: Bool { didSet { store(showsSettings, "showsSettings") } }
 
     @Published var showsSetup = false
+    /// Videos that could move from “Movies” to the folder of the app. Set while the question is showing.
+    @Published var movable: [Recording]?
     @Published private(set) var signal = SignalCheck()
     @Published var access = Access.unknown
     @Published var videoDevices: [DeviceInfo] = []
@@ -57,7 +59,12 @@ final class AppModel: ObservableObject {
     }
 
     @Published var title = ""
-    @Published var folder: URL { didSet { store(folder.path, "folder"); refreshFreeSpace() } }
+    @Published var folder: URL { didSet {
+        store(folder.path, "folder")
+        refreshFreeSpace()
+        // Someone chose a place of their own.
+        if folder.path != movies.path { isUndecided = false }
+    } }
     @Published var codec: VideoCodec { didSet { store(codec.rawValue, "codec") } }
     @Published var quality: Quality { didSet { store(quality.rawValue, "quality") } }
     @Published var aspect: PictureAspect { didSet { store(aspect.rawValue, "aspect") } }
@@ -81,6 +88,13 @@ final class AppModel: ObservableObject {
     static let minimumFreeSpace: Int64 = 2_000_000_000
 
     private let defaults: UserDefaults
+    /// Before version 2.1, recordings lay loose in “Movies”.
+    private let movies: URL
+    /// The usual place for recordings.
+    private let home: URL
+    /// The recordings are still loose in “Movies”, and nobody has decided yet whether they should move.
+    private var isUndecided = false
+    private var waitingVideos: [URL] = []
     private var timer: Timer?
     private var activity: NSObjectProtocol?
     private(set) var recordingURL: URL?
@@ -93,16 +107,33 @@ final class AppModel: ObservableObject {
     private var lastSpaceCheck = Date.distantPast
     private var onIdle: [() -> Void] = []
 
-    init(defaults: UserDefaults = .standard) {
+    /// - Parameter movies: The folder “Movies”, or another one for tests.
+    init(defaults: UserDefaults = .standard, movies: URL? = nil) {
         self.defaults = defaults
         library = LibraryModel(defaults: defaults)
         backup = BackupModel(defaults: defaults)
         showsSettings = defaults.object(forKey: "showsSettings") as? Bool ?? true
         showsShelves = defaults.bool(forKey: "showsShelves")
         shelf = ShelfModel(library: library, defaults: defaults)
-        let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
+        let movies = movies ?? FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser
-        folder = defaults.string(forKey: "folder").map { URL(fileURLWithPath: $0, isDirectory: true) } ?? movies
+        self.movies = movies
+        home = movies.appendingPathComponent("Tapeglow", isDirectory: true)
+        let chosen = defaults.string(forKey: "folder").map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let isDecided = defaults.bool(forKey: "folderDecided")
+        if let chosen, isDecided || chosen.standardizedFileURL.path != movies.standardizedFileURL.path {
+            folder = chosen
+        } else if isDecided {
+            folder = home
+        } else if chosen == nil, !defaults.bool(forKey: "setupDone"), defaults.object(forKey: "SUHasLaunchedBefore") == nil,
+                  !FileManager.default.fileExists(atPath: ArchiveStore.folder(in: movies).path) {
+            // Tapeglow is new on this Mac.
+            folder = home
+            defaults.set(true, forKey: "folderDecided")
+        } else {
+            folder = movies
+            isUndecided = true
+        }
         standard = defaults.string(forKey: "standard").flatMap(TapeStandard.init) ?? .pal
         codec = defaults.string(forKey: "codec").flatMap(VideoCodec.init) ?? .h264
         quality = defaults.string(forKey: "quality").flatMap(Quality.init) ?? .high
@@ -118,6 +149,8 @@ final class AppModel: ObservableObject {
         stopWhenIdle = defaults.object(forKey: "stopWhenIdle") as? Bool ?? true
         library.onDetailsChange = { [backup] in backup.detailsChanged($0) }
         shelf.model = self
+        // Moving takes only a moment. If the app was ended just then, the rest follows before anything is shown.
+        if isUndecided, let names = defaults.stringArray(forKey: "folderMove") { move(names) }
     }
 
     private func store(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }
@@ -134,8 +167,10 @@ final class AppModel: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        createHome()
         backup.start()
         showsSetup = !defaults.bool(forKey: "setupDone")
+        if !showsSetup { offerFolder() }
         // At the first launch, the setup explains why macOS asks before it does.
         if !showsSetup || CaptureEngine.isAccessDecided { await requestAccess() }
     }
@@ -173,7 +208,72 @@ final class AppModel: ObservableObject {
 
     func setupClosed() {
         store(true, "setupDone")
+        offerFolder()
         if access == .unknown { Task { await requestAccess() } }
+    }
+
+    // MARK: Folder of the app
+
+    private func createHome() {
+        guard folder.path == home.path else { return }
+        // If this fails, recording says that it can't write there.
+        try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+    }
+
+    /// Asks which videos in “Movies” belong to Tapeglow. Other films may lie there as well.
+    func offerFolder() {
+        guard movable == nil, !status.isRecording else { return }
+        guard isUndecided else { return folderDecided() }
+        library.refresh(folder: movies, recording: nil)
+        // A backup in the new folder must not mix with the originals.
+        if backup.folder?.standardizedFileURL.path == home.standardizedFileURL.path { return keepFolder() }
+        if library.recordings.isEmpty { moveToHome([]) } else { movable = library.recordings }
+    }
+
+    func keepFolder() {
+        store(true, "folderDecided")
+        folder = movies
+        folderDecided()
+    }
+
+    func moveToHome(_ recordings: [Recording]) {
+        let names = recordings.map(\.url.lastPathComponent)
+        // A copy to the backup disk could be reading one of the files.
+        backup.cancelThen { [self] in
+            store(names, "folderMove")
+            move(names)
+            shelf.reload()
+            folderDecided()
+        }
+    }
+
+    private func move(_ names: [String]) {
+        do {
+            let result = try FolderMove.move(names, from: movies, to: home)
+            store(true, "folderDecided")
+            folder = home
+            isUndecided = false
+            backup.moved(result.moved)
+            if !result.failed.isEmpty {
+                let list = result.failed.map { "“\($0.lastPathComponent)”" }.joined(separator: ", ")
+                notice = Notice(
+                    title: String(localized: "Some videos could not be moved"),
+                    text: String(localized: "They are unchanged and still in “\(movies.displayName)”: \(list)"))
+            }
+        } catch {
+            // Everything is still in its old place. The next launch asks again.
+            notice = Notice(title: String(localized: "The videos could not be moved"), text: error.localizedDescription)
+        }
+        defaults.removeObject(forKey: "folderMove")
+        library.refresh(folder: folder, recording: recordingURL)
+    }
+
+    private func folderDecided() {
+        isUndecided = false
+        movable = nil
+        let files = waitingVideos
+        waitingVideos = []
+        if !files.isEmpty { openVideos(files) }
     }
 
     // MARK: Devices
@@ -234,7 +334,7 @@ final class AppModel: ObservableObject {
     // MARK: Recording
 
     /// Doing both at once could cost frames, so recording waits until a running copy is finished.
-    var canRecord: Bool { status.hasPicture && !status.isRecording && !isStopping && !library.isBusy && !showsSetup }
+    var canRecord: Bool { status.hasPicture && !status.isRecording && !isStopping && !library.isBusy && !showsSetup && movable == nil }
 
     var settings: RecordingSettings {
         RecordingSettings(
@@ -262,6 +362,7 @@ final class AppModel: ObservableObject {
 
     private func startRecording() {
         guard canRecord else { return }
+        createHome()
         refreshFreeSpace()
         guard FileManager.default.isWritableFile(atPath: folder.path) else {
             notice = Notice(title: String(localized: "Can’t write to this folder"), text: String(localized: "Please choose a different location."))
@@ -394,14 +495,14 @@ final class AppModel: ObservableObject {
         freeSpace = values?.volumeAvailableCapacity.map(Int64.init)
     }
 
-    var canAddVideos: Bool { !status.isRecording && !library.isBusy }
+    var canAddVideos: Bool { !status.isRecording && !library.isBusy && movable == nil }
 
     func chooseVideos() {
         guard canAddVideos else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType.mpeg4Movie, UTType.quickTimeMovie, UTType("com.apple.m4v-video")].compactMap { $0 }
         panel.allowsMultipleSelection = true
-        panel.message = String(localized: "Choose videos to add to your recordings. The files stay where they are, Tapeglow works with a copy.")
+        panel.message = String(localized: "Choose videos to add to your recordings. The files stay where they are, Tapeglow works with a copy. On the same disk, the copy usually needs no extra space.")
         panel.prompt = String(localized: "Add")
         if panel.runModal() == .OK { addVideos(panel.urls) }
     }
@@ -416,6 +517,10 @@ final class AppModel: ObservableObject {
 
     /// Videos opened in the Finder or dropped on the icon of the app.
     func openVideos(_ files: [URL]) {
+        guard !isUndecided else {
+            waitingVideos += files
+            return
+        }
         guard canAddVideos else {
             notice = Notice(title: String(localized: "The video can’t be opened right now"), text: String(localized: "Please wait until the recording or the copy is finished."))
             return
@@ -425,6 +530,7 @@ final class AppModel: ObservableObject {
 
     func addVideos(_ files: [URL]) {
         guard canAddVideos else { return }
+        createHome()
         // Right after the launch, the list is still empty.
         library.refresh(folder: folder, recording: recordingURL)
         let known = Set(library.recordings.map(\.url.standardizedFileURL.path))
@@ -442,6 +548,45 @@ final class AppModel: ObservableObject {
                 }
             }
             if let problem { notice = Notice(title: String(localized: "Some videos could not be added"), text: problem) }
+        }
+    }
+
+    /// - Parameter withCopy: Whether the copy on the backup disk goes to the Trash as well.
+    func remove(_ recording: Recording, withCopy: Bool = false) {
+        guard !library.isBusy else { return }
+        if backup.isCopying(recording.url) {
+            // Otherwise the copy could be finished just after the recording is gone.
+            return backup.cancelThen { [self] in
+                remove(recording, withCopy: withCopy)
+                backup.run()
+            }
+        }
+        do {
+            // The copy is recognized by the original, so it has to be found first.
+            let copy = withCopy ? backup.copy(of: recording.url) : nil
+            let isMissing = withCopy && copy == nil && !(backup.isAvailable && backup.isWaiting(recording.url))
+            try library.remove(recording)
+            backup.forget(recording.url)
+            if lastRecording?.path == recording.url.path { lastRecording = nil }
+            if let copy { removeCopy(copy) }
+            if isMissing {
+                notice = Notice(
+                    title: String(localized: "The backup copy was not removed"),
+                    text: String(localized: "It was not found on the backup disk. The recording itself is in the Trash."))
+            }
+        } catch {
+            notice = Notice(
+                title: String(localized: "The recording could not be removed"), text: error.localizedDescription)
+        }
+        library.refresh(folder: folder, recording: recordingURL)
+        refreshFreeSpace()
+    }
+
+    private func removeCopy(_ copy: URL) {
+        do {
+            try ArchiveStore(folder: copy.deletingLastPathComponent()).trash(copy)
+        } catch {
+            notice = Notice(title: String(localized: "The backup copy was not removed"), text: error.localizedDescription)
         }
     }
 

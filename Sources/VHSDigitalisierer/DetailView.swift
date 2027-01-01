@@ -190,9 +190,10 @@ struct ShareView: View {
 
     var body: some View {
         Form {
+            MemoryFilmSection(library: library, recording: recording, isRecording: isRecording).id(recording)
             Section("For phones and messengers") {
                 Text(phoneText).foregroundStyle(.secondary)
-                if let progress = library.exportProgress {
+                if !library.isExportingMemory, let progress = library.exportProgress {
                     HStack {
                         ProgressView(value: progress)
                         Button("Cancel", action: library.cancelExport)

@@ -8,7 +8,12 @@ public struct ArchiveStore: Sendable {
     private let folder: URL
 
     /// - Parameter folder: Folder with the video files.
-    public init(folder: URL) { self.folder = folder.appendingPathComponent("VHS-Archiv", isDirectory: true) }
+    public init(folder: URL) { self.folder = Self.folder(in: folder) }
+
+    public static func folder(in videos: URL) -> URL { videos.appendingPathComponent("VHS-Archiv", isDirectory: true) }
+
+    /// Names of the files that can belong to a video.
+    static func details(of name: String) -> [String] { [".json", ".jpg", ".cover"].map { name + $0 } }
 
     private func infoURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".json") }
     public func coverURL(_ video: URL) -> URL { folder.appendingPathComponent(video.lastPathComponent + ".jpg") }
@@ -63,6 +68,15 @@ public struct ArchiveStore: Sendable {
     public func removeCover(for video: URL) throws {
         let url = coverURL(video)
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+    }
+
+    /// Moves a video with its details, photo and cover to the Trash.
+    public func trash(_ video: URL) throws {
+        // If this fails, for example on a disk without a Trash, everything stays together.
+        try FileManager.default.trashItem(at: video, resultingItemURL: nil)
+        for file in [infoURL(video), coverURL(video), designURL(video)] where FileManager.default.fileExists(atPath: file.path) {
+            try? FileManager.default.trashItem(at: file, resultingItemURL: nil)
+        }
     }
 
     /// Copies details and photo unchanged to the folder of a backup copy.

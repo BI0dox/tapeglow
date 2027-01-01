@@ -35,6 +35,28 @@ final class LibraryModel: ObservableObject {
     var phoneVersion: URL? { selection.flatMap { phoneVersions[$0] } }
     @Published var isAddingToPhotos = false
 
+    /// The scenes that were found for the memory film of the selected recording.
+    struct Memory: Equatable {
+        let found: MemoryScenes
+        var variant = 0
+        /// The scenes that the film will show.
+        var scenes: [ClosedRange<Double>]
+
+        init(_ found: MemoryScenes) {
+            self.found = found
+            scenes = found.scenes()
+        }
+    }
+
+    @Published private(set) var memory: Memory?
+    @Published private(set) var memoryProgress: Double?
+    @Published private(set) var memoryLength: MemoryLength
+    /// Finished memory film of each recording, as long as the app is running.
+    @Published private var memoryFilms: [URL: URL] = [:]
+    var memoryFilm: URL? { selection.flatMap { memoryFilms[$0] } }
+    /// Whether the running export is a memory film.
+    @Published private(set) var isExportingMemory = false
+
     @Published var strength: EnhancementStrength {
         didSet { defaults.set(strength.rawValue, forKey: "strength"); updateComparison() }
     }
@@ -73,6 +95,8 @@ final class LibraryModel: ObservableObject {
     /// Dates seen in the picture, for each recording that has been searched.
     @Published var foundDates: [URL: [FoundDate]] = [:]
     @Published var dateProgress: Double?
+    /// The recording that someone wants to remove, while the app asks whether to do so.
+    @Published var removing: Recording?
     /// Told about each change of details, such as title, photo or chapters.
     var onDetailsChange: (URL) -> Void = { _ in }
 
@@ -82,6 +106,7 @@ final class LibraryModel: ObservableObject {
     private var comparisonTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
     private var dateTask: Task<Void, Never>?
+    private var memoryTask: Task<Void, Never>?
     private var adjustmentsTask: Task<Void, Never>?
 
     init(defaults: UserDefaults) {
@@ -91,6 +116,7 @@ final class LibraryModel: ObservableObject {
         trims = defaults.object(forKey: "trims") as? Bool ?? true
         enhancesCut = defaults.object(forKey: "enhancesCut") as? Bool ?? true
         raisesVolume = defaults.object(forKey: "raisesVolume") as? Bool ?? true
+        memoryLength = MemoryLength(rawValue: defaults.integer(forKey: "memoryLength")) ?? .medium
     }
 
     var selected: Recording? { recordings.first { $0.url == selection } }
@@ -114,6 +140,8 @@ final class LibraryModel: ObservableObject {
 
     func update(_ info: RecordingInfo, for recording: Recording) {
         guard info != self.info(for: recording) else { return }
+        // A late change must not bring back the details of a recording that was just removed.
+        guard !isRemoved(recording.url) else { return }
         infos[recording.url] = info
         do {
             try store(for: recording.url).save(info, for: recording.url)
@@ -153,6 +181,26 @@ final class LibraryModel: ObservableObject {
     private func loadCover() {
         // Load from data, because NSImage would otherwise keep the old picture after it was replaced.
         cover = selection.flatMap { try? Data(contentsOf: store(for: $0).coverURL($0)) }.flatMap(NSImage.init(data:))
+    }
+
+    // MARK: Removing
+
+    private func isRemoved(_ url: URL) -> Bool {
+        // Without the folder, its disk is missing, which is worth a message.
+        !FileManager.default.fileExists(atPath: url.path)
+            && FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path)
+    }
+
+    /// Moves the recording to the Trash and selects the one next to it.
+    func remove(_ recording: Recording) throws {
+        let visible = visibleRecordings
+        try store(for: recording.url).trash(recording.url)
+        guard selection == recording.url else { return }
+        adjustmentsTask?.cancel()
+        let index = visible.firstIndex { $0.url == recording.url }
+        selection = index.flatMap { index in
+            index + 1 < visible.count ? visible[index + 1].url : index > 0 ? visible[index - 1].url : nil
+        }
     }
 
     // MARK: Chapters
@@ -212,6 +260,8 @@ final class LibraryModel: ObservableObject {
         var info = info(for: recording)
         info.cuts = cuts.isEmpty ? nil : cuts
         update(info, for: recording)
+        // The scenes might show something that was just cut out.
+        if recording.url == selection { discardMemory() }
     }
 
     func cutOut(_ range: ClosedRange<Double>, of recording: Recording) {
@@ -293,6 +343,95 @@ final class LibraryModel: ObservableObject {
         ) { _ in String(localized: "for phone") } completion: { [weak self] in self?.phoneVersions[recording.url] = $0.first }
     }
 
+    // MARK: Memory film
+
+    /// The lengths that are possible for the selected recording. nil until its duration is known.
+    var memoryLengths: [MemoryLength]? {
+        guard let recording = selected, durations[recording.url] != nil else { return nil }
+        return MemoryScenes.lengths(for: kept(of: recording))
+    }
+
+    func setMemoryLength(_ length: MemoryLength) {
+        guard length != memoryLength else { return }
+        memoryLength = length
+        defaults.set(length.rawValue, forKey: "memoryLength")
+        let wasShown = memory != nil || memoryProgress != nil
+        discardMemory()
+        if wasShown { findMemoryScenes() }
+    }
+
+    func discardMemory() {
+        memoryTask?.cancel()
+        memoryTask = nil
+        memoryProgress = nil
+        memory = nil
+    }
+
+    func findMemoryScenes() {
+        guard let recording = selected, let longest = memoryLengths?.last, memoryTask == nil else { return }
+        let url = recording.url
+        let kept = kept(of: recording)
+        let length = memoryLength.rawValue > longest.rawValue ? longest : memoryLength
+        message = nil
+        memoryProgress = 0
+        memoryTask = Task {
+            do {
+                let found = try await MemoryScenes.find(in: url, kept: kept, length: length) { value in
+                    Task { @MainActor [weak self] in
+                        if self?.selection == url, self?.memoryProgress != nil { self?.memoryProgress = value }
+                    }
+                }
+                guard !Task.isCancelled else { return }
+                let result = Memory(found)
+                if result.scenes.isEmpty {
+                    message = String(localized: "No suitable scenes were found.")
+                } else {
+                    memory = result
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                message = String(localized: "The recording can’t be read: \(error.localizedDescription)")
+            }
+            memoryProgress = nil
+            memoryTask = nil
+        }
+    }
+
+    func showOtherMemoryScenes() {
+        guard var changed = memory else { return }
+        changed.variant += 1
+        changed.scenes = changed.found.scenes(variant: changed.variant)
+        memory = changed
+    }
+
+    func removeMemoryScene(_ scene: ClosedRange<Double>) {
+        guard let count = memory?.scenes.count, count > 1 else { return }
+        memory?.scenes.removeAll { $0 == scene }
+    }
+
+    func createMemoryFilm() {
+        guard let recording = selected, let memory, !isBusy else { return }
+        var options = ExportOptions(title: title(of: recording), date: info(for: recording).date())
+        if enhancesCut {
+            options.strength = strength
+            options.tones = analysis?.tones ?? .full
+            options.adjustments = adjustments
+            options.gain = raisesVolume ? analysis?.gain ?? memory.found.gain : 1
+        }
+        memoryFilms[recording.url] = nil
+        let scenes = memory.scenes
+        let seconds = scenes.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
+        isExportingMemory = true
+        run(recording, films: [MemoryFilm.parts(of: scenes)], size: ExportOptions.memorySize(ofSeconds: seconds), options: options
+        ) { _ in String(localized: "memory film") } write: { target, progress in
+            try await RecordingExporter.export(MemoryFilm(recording.url, scenes: scenes), options: options, to: target, progress: progress)
+        } completion: { [weak self] in
+            self?.memoryFilms[recording.url] = $0.first
+        }
+        // Without enough space it does not even start.
+        if !isExporting { isExportingMemory = false }
+    }
+
     func addToPhotos() {
         guard let recording = selected, !isBusy else { return }
         let date = info(for: recording).date()
@@ -334,7 +473,7 @@ final class LibraryModel: ObservableObject {
                         added.append(file)
                         continue
                     }
-                    added.append(try await BackupStore(folder: folder).backUp(file, progress: { value in
+                    added.append(try await BackupStore(folder: folder).backUp(file, sharesSpace: true, progress: { value in
                         Task { @MainActor [weak self] in
                             if self?.importProgress != nil {
                                 self?.importProgress = (Double(index) + value) / Double(files.count)
@@ -400,9 +539,11 @@ final class LibraryModel: ObservableObject {
         } else if !isExporting {
             selection = recordings.first?.url
         }
-        phoneVersions = phoneVersions.filter { original, copy in
+        func remains(_ original: URL, _ copy: URL) -> Bool {
             !old.contains { $0.url == original } || unchanged.contains(original) && recordings.contains { $0.url.path == copy.path }
         }
+        phoneVersions = phoneVersions.filter { remains($0.key, $0.value) }
+        memoryFilms = memoryFilms.filter { remains($0.key, $0.value) }
         if selectionIsStale { selectionChanged() }
         loadThumbnails()
     }
@@ -449,6 +590,7 @@ final class LibraryModel: ObservableObject {
     private func selectionChanged() {
         cancelAnalysis()
         cancelDateSearch()
+        discardMemory()
         comparisonTask?.cancel()
         analysis = nil
         comparison = nil
@@ -589,15 +731,17 @@ final class LibraryModel: ObservableObject {
         }
         let size = options.enlargement == .off ? recording.size
             : ExportOptions.enlargedSize(ofFile: recording.size, seconds: durations[recording.url] ?? 0)
-        run(recording, films: films, size: size, options: options, suffix: suffix) { [weak self] in
+        run(recording, films: films, size: size, options: options, suffix: suffix, completion: { [weak self] in
             if self?.selection == recording.url { self?.results = $0 }
-        }
+        })
     }
 
     /// Creates the new files next to the original.
     private func run(
         _ recording: Recording, films: [[ClosedRange<Double>]], size: Int64, options: ExportOptions,
-        suffix: @escaping (Int) -> String, completion: @escaping ([URL]) -> Void
+        suffix: @escaping (Int) -> String,
+        write: ((URL, @escaping @Sendable (Double) -> Void) async throws -> Void)? = nil,
+        completion: @escaping ([URL]) -> Void
     ) {
         let folder = recording.url.deletingLastPathComponent()
         let free = (try? URL(fileURLWithPath: folder.path).resourceValues(forKeys: [.volumeAvailableCapacityKey]))?
@@ -627,10 +771,16 @@ final class LibraryModel: ObservableObject {
                     currentTarget = target
                     let length = duration(of: parts)
                     let before = done
-                    try await RecordingExporter.export(recording.url, parts: parts, options: options, to: target) { value in
+                    let progress: @Sendable (Double) -> Void = { value in
                         Task { @MainActor [weak self] in
                             if self?.exportProgress != nil { self?.exportProgress = (before + value * length) / total }
                         }
+                    }
+                    if let write {
+                        try await write(target, progress)
+                    } else {
+                        try await RecordingExporter.export(
+                            recording.url, parts: parts, options: options, to: target, progress: progress)
                     }
                     created.append(target)
                     try? store(for: recording.url).copy(from: recording.url, to: target, titleSuffix: suffix, parts: parts)
@@ -645,6 +795,7 @@ final class LibraryModel: ObservableObject {
             currentTarget = nil
             exportProgress = nil
             exportTask = nil
+            isExportingMemory = false
             refresh(folder: folder, recording: nil)
             completion(created)
         }

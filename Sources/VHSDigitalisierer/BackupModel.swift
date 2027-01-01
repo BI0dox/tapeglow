@@ -114,6 +114,37 @@ final class BackupModel: ObservableObject {
         run()
     }
 
+    /// Whether the recording belongs on the backup disk. Its copy may still be waiting for the disk.
+    func includes(_ video: URL) -> Bool {
+        guard let folder else { return false }
+        return known.contains(video.path)
+            && folder.standardizedFileURL != video.deletingLastPathComponent().standardizedFileURL
+    }
+
+    func isWaiting(_ video: URL) -> Bool { pending.contains { $0.path == video.path } }
+    func isCopying(_ video: URL) -> Bool { current?.path == video.path }
+
+    /// The copy on the backup disk, if the disk is connected.
+    func copy(of video: URL) -> URL? {
+        checkDisk()
+        guard let folder, isAvailable, includes(video) else { return nil }
+        return BackupStore(folder: folder).copy(of: video)
+    }
+
+    /// The recordings have a new place on the disk. Copies that were made before stay valid.
+    func moved(_ places: [URL: URL]) {
+        let places = Dictionary(uniqueKeysWithValues: places.map { ($0.path, $1) })
+        known = Set(known.map { places[$0]?.path ?? $0 })
+        pending = pending.map { places[$0.path] ?? $0 }
+        run()
+    }
+
+    /// The recording was removed, so nothing waits for the disk any more. A finished copy stays there.
+    func forget(_ video: URL) {
+        known.remove(video.path)
+        pending.removeAll { $0.path == video.path }
+    }
+
     /// Title, date or chapters have changed. Waits for a pause in typing.
     func detailsChanged(_ video: URL) {
         guard folder != nil, known.contains(video.path) else { return }

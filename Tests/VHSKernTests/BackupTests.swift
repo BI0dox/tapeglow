@@ -51,6 +51,24 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: copy).first, 8)
     }
 
+    func testFindsTheCopyOfAVideo() async throws {
+        let store = BackupStore(folder: disk)
+        let first = try video("Beach.mp4", 7)
+        XCTAssertNil(store.copy(of: first))
+        try await store.backUp(first)
+        XCTAssertEqual(store.copy(of: first)?.lastPathComponent, "Beach.mp4")
+        // Another video with the same name must never be taken for the copy.
+        let second = try video("Beach.mp4", 8)
+        XCTAssertNil(store.copy(of: second))
+        try await store.backUp(second)
+        XCTAssertEqual(store.copy(of: second)?.lastPathComponent, "Beach (2).mp4")
+        // Neither is the same video under a name that someone else has given it.
+        let third = try video("Beach.mp4", 9)
+        try FileManager.default.copyItem(at: third, to: disk.appendingPathComponent("Beach (mine).mp4"))
+        XCTAssertNil(store.copy(of: third))
+        XCTAssertNil(BackupStore(folder: tapes).copy(of: third), "A video is not its own copy")
+    }
+
     func testCancelLeavesNothingBehind() async throws {
         let tape = try video("Beach.mp4", 7)
         let store = BackupStore(folder: disk)
@@ -62,5 +80,32 @@ final class BackupTests: XCTestCase {
             XCTFail("Canceling has to end the copy")
         } catch is CancellationError {}
         XCTAssertEqual(try files(), [])
+    }
+
+    private func freeSpace() throws -> Int {
+        let values = try URL(fileURLWithPath: root.path, isDirectory: true).resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        return try XCTUnwrap(values.volumeAvailableCapacity)
+    }
+
+    /// Adding a video from the same disk must not use its space twice.
+    func testAddedVideoSharesItsSpace() async throws {
+        let size = 400_000_000
+        let tape = try video("Beach.mp4", 7, size: size)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: tape.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: tape.path) }
+        sync()
+        let before = try freeSpace()
+        let copy = try await BackupStore(folder: disk).backUp(tape, sharesSpace: true)
+        sync()
+        XCTAssertLessThan(before - (try freeSpace()), size / 2)
+        XCTAssertEqual(try files(), ["Beach.mp4"])
+
+        // Both are files of their own: one can change or disappear without the other.
+        let file = try FileHandle(forWritingTo: copy)
+        try file.write(contentsOf: Data([1, 2, 3]))
+        try file.close()
+        XCTAssertEqual(try Data(contentsOf: tape), Data(repeating: 7, count: size))
+        try FileManager.default.removeItem(at: copy)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tape.path))
     }
 }

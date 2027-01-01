@@ -175,6 +175,89 @@ final class RegressionTests: XCTestCase {
         XCTAssertEqual(model.library.recordings.count, 1)
     }
 
+    func testRemovesRecordings() throws {
+        let model = model()
+        let library = model.library
+        let names = (1...3).map { "Tapeglow test \($0) \(UUID().uuidString)" }
+        for (index, name) in names.enumerated() {
+            let file = folder.appendingPathComponent("\(name).mp4")
+            try Data(count: 1_000).write(to: file)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date().addingTimeInterval(Double(-index) * 3_600)], ofItemAtPath: file.path)
+        }
+        library.refresh(folder: folder, recording: nil)
+        XCTAssertEqual(library.recordings.map(\.name), names)
+        let second = library.recordings[1]
+        library.update(RecordingInfo(title: "Beach", year: 1994), for: second)
+        library.selection = second.url
+        model.lastRecording = second.url
+
+        model.remove(second)
+        XCTAssertNil(model.notice)
+        XCTAssertNil(model.lastRecording)
+        XCTAssertEqual(library.recordings.map(\.name), [names[0], names[2]])
+        XCTAssertEqual(library.selected?.name, names[2])
+        // A change that arrives late does not bring the details back.
+        library.update(RecordingInfo(title: "Late"), for: second)
+        XCTAssertFalse(ArchiveStore(folder: folder).hasEntry(for: second.url))
+        XCTAssertNil(library.message)
+
+        // Another one than the selected recording
+        model.remove(library.recordings[0])
+        XCTAssertEqual(library.selected?.name, names[2])
+        // The file is gone already.
+        let last = library.recordings[0]
+        try FileManager.default.removeItem(at: last.url)
+        model.remove(last)
+        XCTAssertNotNil(model.notice)
+        XCTAssertTrue(library.recordings.isEmpty)
+        XCTAssertNil(library.selection)
+    }
+
+    func testRemovesBackupCopyOnRequest() async throws {
+        let model = model()
+        let library = model.library
+        let disk = folder.appendingPathComponent("disk", isDirectory: true)
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        let names = (1...4).map { "Tapeglow test \($0) \(UUID().uuidString)" }
+        for (index, name) in names.enumerated() {
+            let file = folder.appendingPathComponent("\(name).mp4")
+            try Data(repeating: UInt8(index), count: 1_000).write(to: file)
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date().addingTimeInterval(Double(-index) * 3_600)], ofItemAtPath: file.path)
+        }
+        library.refresh(folder: folder, recording: nil)
+        for recording in library.recordings { library.update(RecordingInfo(title: "Beach"), for: recording) }
+        model.backup.use(disk)
+        model.backup.add(library.recordings.map(\.url))
+        func copies() -> [String] {
+            names.filter { FileManager.default.fileExists(atPath: disk.appendingPathComponent("\($0).mp4").path) }
+        }
+        try await wait { model.backup.pending.isEmpty && !model.backup.isBusy }
+        XCTAssertEqual(copies(), names)
+        XCTAssertTrue(library.recordings.allSatisfy { model.backup.includes($0.url) })
+
+        model.remove(library.recordings[0])
+        XCTAssertEqual(copies(), names, "Without being asked, the copy stays")
+        model.remove(library.recordings[0], withCopy: true)
+        XCTAssertNil(model.notice)
+        XCTAssertEqual(copies(), [names[0], names[2], names[3]])
+        XCTAssertFalse(ArchiveStore(folder: disk).hasEntry(for: disk.appendingPathComponent("\(names[1]).mp4")))
+
+        // Someone has already deleted the copy.
+        try FileManager.default.removeItem(at: disk.appendingPathComponent("\(names[2]).mp4"))
+        model.remove(library.recordings[0], withCopy: true)
+        XCTAssertNotNil(model.notice)
+        model.notice = nil
+
+        // The original can't be removed, so the copy stays.
+        let last = library.recordings[0]
+        try FileManager.default.removeItem(at: last.url)
+        model.remove(last, withCopy: true)
+        XCTAssertNotNil(model.notice)
+        XCTAssertEqual(copies(), [names[0], names[3]])
+    }
+
     func testLossSummary() {
         XCTAssertNil(CaptureEngine.Losses(frames: 2, audioSeconds: 0.02).summary)
         XCTAssertEqual(
@@ -203,6 +286,38 @@ final class RegressionTests: XCTestCase {
         XCTAssertNil(library.phoneVersion)
         library.selection = library.recordings.first { $0.name == "A" }?.url
         XCTAssertEqual(library.phoneVersion?.lastPathComponent, "A – for phone.mp4")
+    }
+
+    func testMemoryFilm() async throws {
+        let library = model().library
+        try await record(folder.appendingPathComponent("Tape.mp4"), seconds: 64)
+        library.refresh(folder: folder, recording: nil)
+        try await wait { library.durations.count == 1 }
+        let recording = try XCTUnwrap(library.recordings.first)
+        library.setChapters([Chapter(time: 1, title: "Beach")], of: recording)
+        XCTAssertEqual(library.memoryLengths, [.short])
+        // The recording is too short for the usual minute, so the film becomes shorter.
+        XCTAssertEqual(library.memoryLength, .medium)
+        library.findMemoryScenes()
+        try await wait { library.memory != nil }
+        XCTAssertEqual(library.memory?.scenes.count, 7)
+        library.removeMemoryScene(try XCTUnwrap(library.memory?.scenes.first))
+        library.createMemoryFilm()
+        XCTAssertTrue(library.isExportingMemory)
+        try await wait { !library.isExporting }
+        XCTAssertNil(library.message)
+        XCTAssertFalse(library.isExportingMemory)
+        let film = try XCTUnwrap(library.memoryFilm)
+        XCTAssertEqual(film.lastPathComponent, "Tape – memory film.mp4")
+        let seconds = try await length(film)
+        XCTAssertEqual(seconds, 27.5, accuracy: 0.3)
+        let copy = try XCTUnwrap(library.recordings.first { $0.url.path == film.path })
+        XCTAssertEqual(library.info(for: copy).chapters?.map(\.title), ["Beach"])
+
+        library.findMemoryScenes()
+        library.cutOut(0...10, of: recording)
+        XCTAssertNil(library.memoryProgress)
+        XCTAssertEqual(library.memoryLengths, [])
     }
 
     func testSoundAfterGap() async throws {
