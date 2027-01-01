@@ -113,6 +113,9 @@ final class ShelfTests: XCTestCase {
         XCTAssertGreaterThan(max(pixel[0], pixel[1]), pixel[2] + 30, "\(pixel)")
 
         // The film moves to the television and back.
+        // The button only works once the slow move towards the screen is over. A key ends it early.
+        try await js(model, "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+        try await wait("the room is still") { try await js(model, "return !library.state.auto && !library.state.busy") as? Bool == true }
         try await js(model, "document.getElementById('tv').click()")
         try await wait("the television opens") { model.tv != nil }
         XCTAssertEqual(model.tv?.film.recording, recording)
