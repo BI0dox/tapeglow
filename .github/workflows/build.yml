@@ -24,14 +24,7 @@ jobs:
       - name: Quick
         run: |
           set -o pipefail
-          cat > /tmp/p.swift <<'P'
-          import Speech
-          print("general", SpeechTranscriber.isAvailable, await SpeechTranscriber.supportedLocales.map(\.identifier))
-          print("dictation", await DictationTranscriber.supportedLocales.map(\.identifier), "installed", await DictationTranscriber.installedLocales.map(\.identifier))
-          P
-          swiftc -parse-as-library -version >/dev/null 2>&1 || true
-          cp /tmp/p.swift /tmp/main.swift && swiftc -o /tmp/p /tmp/main.swift 2>&1 | tail -5; /tmp/p || true
-          swift test --filter 'SpeechTests|testPlaysAndRemembers' 2>&1 | grep -v CoreData | tail -60 || true
-          sed -i '' 's/^VHS_DEMO_PROBE=1.*$//; s/^for state in ohne-geraet.*$/for state in gesprochenes suche mehrere fernseher entfernen kapitel bibliothek-film; do shoot "$state" "$state"; done; for state in gesprochenes mehrere fernseher; do shoot "$state" "$state-deutsch" de; done; shoot suche suche-fr fr; exit 0/' scripts/bilder.sh
+          swift test --filter 'SpeechTests|EveningTests|ShelfTests' 2>&1 | grep -E "Test Case.*(passed|failed|skipped)|error:|Executed" | grep -v CoreData | tail -60 || true
+          sed -i '' 's/^VHS_DEMO_PROBE=1.*$//; s/^for state in ohne-geraet.*$/for state in suche mehrere; do shoot "$state" "$state"; done; for state in mehrere fernseher; do shoot "$state" "$state-deutsch" de; done; shoot suche suche-fr fr; exit 0/' scripts/bilder.sh
           scripts/bilder.sh build/bilder 2>&1 | tail -5
           for f in build/bilder/*.png; do sips -Z 1300 -s format jpeg -s formatOptions 60 "$f" --out /tmp/x.jpg >/dev/null; echo "@@$(basename "$f" .png) $(base64 -i /tmp/x.jpg | tr -d '\n')"; done

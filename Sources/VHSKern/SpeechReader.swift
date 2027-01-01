@@ -39,7 +39,10 @@ public enum SpeechReader {
     /// The available language that fits best to a language such as “de”.
     public static func language(for identifier: String) async -> String? {
         guard #available(macOS 26, *) else { return nil }
-        let locale = Locale(identifier: identifier)
+        // “en” alone would also fit to Australia, so the most common region counts.
+        let wanted = Locale.Language(identifier: identifier)
+        let region = wanted.region == nil ? Locale.Language(identifier: wanted.maximalIdentifier).region : nil
+        let locale = Locale(identifier: region.map { "\(identifier)-\($0.identifier)" } ?? identifier)
         let found = SpeechTranscriber.isAvailable
             ? await SpeechTranscriber.supportedLocale(equivalentTo: locale) : await DictationTranscriber.supportedLocale(equivalentTo: locale)
         return found?.identifier

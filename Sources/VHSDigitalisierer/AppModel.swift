@@ -397,6 +397,25 @@ final class AppModel: ObservableObject {
         engine.stopRecording()
     }
 
+    /// What someone has selected in the sidebar.
+    func show(_ items: Set<SidebarView.Item>) {
+        let urls = Set(items.compactMap { item -> URL? in
+            if case .recording(let url) = item { return url }
+            return nil
+        })
+        // “Select All” takes the two entries at the top along, but means the recordings.
+        let isAll = !urls.isEmpty && items.isSuperset(of: [.shelves, .capture])
+        if items.contains(.shelves), !isAll {
+            openShelves()
+        } else if items.contains(.capture), !isAll, urls.isEmpty || page != .capture {
+            // Added to recordings with the Command key, it can still only be shown alone.
+            page = .capture
+        } else if !urls.isEmpty {
+            library.select(urls)
+            page = .library
+        }
+    }
+
     func showLastRecording() {
         library.refresh(folder: folder, recording: recordingURL)
         library.selection = lastRecording

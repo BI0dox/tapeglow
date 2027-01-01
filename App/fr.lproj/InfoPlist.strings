@@ -4,3 +4,4 @@
 "NSPhotoLibraryAddUsageDescription" = "L’app peut ainsi ajouter les vidéos terminées à Apple Photos. Elle ne voit pas vos photos existantes.";
 "NSRemovableVolumesUsageDescription" = "L’app peut ainsi enregistrer des copies de sauvegarde de vos enregistrements sur un disque externe.";
 "NSNetworkVolumesUsageDescription" = "L’app peut ainsi enregistrer des copies de sauvegarde de vos enregistrements sur un disque réseau.";
+"NSSpeechRecognitionUsageDescription" = "Cela permet à l’app de trouver les paroles dans vos enregistrements. Tout se passe sur votre Mac.";

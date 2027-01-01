@@ -132,6 +132,27 @@ final class EveningTests: XCTestCase {
         XCTAssertTrue(library.batch.isEmpty)
     }
 
+    func testSidebarSelection() async throws {
+        let model = model()
+        let library = try await library(model)
+        let all = library.recordings.map { SidebarView.Item.recording($0.url) }
+        model.show([all[1]])
+        XCTAssertTrue(model.page == .library && library.batch.isEmpty)
+        model.show([all[0], all[1]])
+        XCTAssertEqual(library.batch.count, 2)
+        model.show([all[0], all[1], .capture])
+        XCTAssertEqual(model.page, .capture)
+        // The Command key adds a recording to “New Recording”.
+        model.show([.capture, all[2]])
+        XCTAssertEqual(model.page, .library)
+        XCTAssertEqual(library.selection, library.recordings[2].url)
+        model.show(Set(all + [.capture, .shelves]))
+        XCTAssertEqual(library.batch.count, 3)
+        XCTAssertFalse(model.showsShelves)
+        model.show([all[0], .shelves])
+        XCTAssertTrue(model.showsShelves)
+    }
+
     func testEnhancesSeveral() async throws {
         let library = try await library(model())
         let (a, b) = (try url("A", library), try url("B", library))

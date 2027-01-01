@@ -617,6 +617,7 @@ final class LibraryModel: ObservableObject {
         durations = durations.filter { unchanged.contains($0.key) }
         thumbnails = thumbnails.filter { unchanged.contains($0.key) }
         foundDates = foundDates.filter { unchanged.contains($0.key) }
+        spokenDates = spokenDates.filter { unchanged.contains($0.key) }
         let selectionIsStale = selection.map { url in old.contains { $0.url == url } && !unchanged.contains(url) } ?? false
         let store = ArchiveStore(folder: folder)
         infos = recordings.reduce(into: [:]) { $0[$1.url] = store.info(for: $1.url) }

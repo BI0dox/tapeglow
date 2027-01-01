@@ -164,21 +164,7 @@ struct SidebarView: View {
             if page == .capture { return [.capture] }
             let batch = library.batch
             return Set(batch.isEmpty ? [library.selection].compactMap { $0 }.map(Item.recording) : batch.map { .recording($0.url) })
-        } set: { items in
-            let urls = Set(items.compactMap { item -> URL? in
-                if case .recording(let url) = item { return url }
-                return nil
-            })
-            if items.contains(.shelves) {
-                model.openShelves()
-            } else if items.contains(.capture), urls.isEmpty || page != .capture {
-                // Added to recordings with the Command key, it still can only be shown alone.
-                model.page = .capture
-            } else if !urls.isEmpty {
-                library.select(urls)
-                model.page = .library
-            }
-        }
+        } set: { model.show($0) }
     }
 
     private func refresh() { library.refresh(folder: model.folder, recording: model.recordingURL) }

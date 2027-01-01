@@ -117,7 +117,7 @@ struct TVView: View {
                 }
             }
             PlayerView(player: tv.playback.player)
-                .frame(height: 380)
+                .frame(height: 340)
                 .background(.black)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             HStack(spacing: 12) {

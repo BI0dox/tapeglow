@@ -20,6 +20,8 @@ struct BatchView: View {
             } else if let result = library.batchResult {
                 Section { finished(result) }
             }
+            // First, because macOS scrolls to the first text field.
+            details.disabled(library.isBusy)
             Section("Enhance") {
                 Picker("Refresh picture", selection: $library.strength) {
                     ForEach(EnhancementStrength.allCases) { Text($0.label).tag($0) }
@@ -43,7 +45,6 @@ struct BatchView: View {
             }
             .disabled(isLocked)
             spokenWords
-            details
             Section {
                 HStack {
                     Button("Watch on TV") { library.onWatch(recordings, 0) }
