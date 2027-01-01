@@ -367,7 +367,7 @@
 "The videos could not be moved" = "Les vidéos n’ont pas pu être déplacées";
 "Remove Recording Only" = "Supprimer seulement l’enregistrement";
 "Remove Backup Copy as Well" = "Supprimer aussi la copie de sauvegarde";
-"What you remove will be moved to the Trash with its details. You can put it back from there." = "Ce que vous supprimez est placé dans la corbeille avec ses informations. Vous pourrez le remettre en place depuis celle-ci.";
+"What you remove will be moved to the Trash with its details. You can put it back from there." = "Ce que vous supprimez est placé dans la corbeille avec ses informations. Vous pourrez l’y récupérer.";
 "The video and its details will be moved to the Trash. You can put them back from there. The backup disk is not connected. To remove the backup copy as well, connect the disk first." = "La vidéo et ses informations seront placées dans la corbeille. Vous pourrez les remettre en place depuis celle-ci. Le disque de sauvegarde n’est pas connecté. Pour supprimer aussi la copie de sauvegarde, connectez d’abord le disque.";
 "The backup copy was not removed" = "La copie de sauvegarde n’a pas été supprimée";
 "It was not found on the backup disk. The recording itself is in the Trash." = "Elle est introuvable sur le disque de sauvegarde. L’enregistrement lui-même est dans la corbeille.";
