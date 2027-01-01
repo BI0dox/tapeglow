@@ -93,6 +93,10 @@ final class LibraryFiles: NSObject, WKURLSchemeHandler {
 
     private func stream(_ file: URL, to task: WKURLSchemeTask) async throws {
         guard let url = task.request.url else { return }
+        if !isRunning(task) {
+            fputs("TRACE stream begins after stop\n", stderr)
+            if ProcessInfo.processInfo.environment["FIXED"] != nil { return }
+        }
         let reader = try Reader(file)
         let header = task.request.value(forHTTPHeaderField: "Range")
         guard let range = Self.range(header, size: reader.size) else {

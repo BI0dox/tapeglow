@@ -29,16 +29,17 @@ jobs:
         run: |
           swift build --build-tests 2>&1 | tail -3
           bundle="$(swift build --show-bin-path)/AppTests.xctest"; ls -d "$bundle"
-          end=$((SECONDS + 1200)); n=0; bad=0
+          if [ "${{ matrix.copy }}" -gt 2 ]; then export FIXED=1; fi; echo "FIXED=${FIXED:-}"
+          end=$((SECONDS + 900)); n=0; bad=0
           while [ $SECONDS -lt $end ]; do
             n=$((n + 1))
-            xcrun xctest -XCTest AppTests.ShelfTests/testPlaysHugeFilmsWithoutReadingThemWhole "$bundle" > run.log 2>&1 && continue
-            bad=$((bad + 1)); echo "RUN $n FAILED"; grep -v CoreData run.log | tail -8
+            xcrun xctest -XCTest AppTests.ShelfTests/testPlaysHugeFilmsWithoutReadingThemWhole "$bundle" > run.log 2>&1 && { grep TRACE run.log | sort | uniq -c; continue; }
+            bad=$((bad + 1)); echo "RUN $n FAILED"; grep -v CoreData run.log | tail -60
             if [ $bad -ge 2 ]; then break; fi
           done
           echo "RUNS $n BAD $bad"; sleep 15
           ls -la ~/Library/Logs/DiagnosticReports | tail
-          for f in $(ls -t ~/Library/Logs/DiagnosticReports/*xctest*.ips 2>/dev/null | head -2); do echo "IPS $f"; python3 - "$f" <<'PY'
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/*xctest*.ips 2>/dev/null | head -0); do echo "IPS $f"; python3 - "$f" <<'PY'
           import json, sys
           t = open(sys.argv[1]).read().split("\n", 1)[1]; d = json.loads(t); im = d["usedImages"]
           print(d.get("exception"), d.get("asi"))

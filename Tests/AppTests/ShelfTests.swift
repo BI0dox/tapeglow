@@ -128,6 +128,14 @@ final class ShelfTests: XCTestCase {
 
     /// A whole tape has several gigabytes. Only the needed parts may be read, and the table of contents lies at the very end.
     func testPlaysHugeFilmsWithoutReadingThemWhole() async throws {
+        typealias Handler = @convention(c) (AnyObject) -> AnyObject
+        typealias Setter = @convention(c) (Handler) -> Handler?
+        if let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "objc_setExceptionPreprocessor") {
+            _ = unsafeBitCast(symbol, to: Setter.self)({ exception in
+                fputs("TRACE exception \(exception)\n" + Thread.callStackSymbols.prefix(16).joined(separator: "\n") + "\n", stderr)
+                return exception
+            })
+        }
         let video = try film("Whole tape.mp4")
         let gap = 3 << 30
         try insertGap(of: gap, into: video)
