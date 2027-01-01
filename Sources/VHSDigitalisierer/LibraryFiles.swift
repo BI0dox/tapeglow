@@ -44,6 +44,8 @@ final class LibraryFiles: NSObject, WKURLSchemeHandler {
     private func isRunning(_ task: WKURLSchemeTask) -> Bool { !Task.isCancelled && running[ObjectIdentifier(task)] != nil }
 
     private func answer(_ task: WKURLSchemeTask) async throws {
+        // While someone jumps through a film, WebKit may stop a request before its answer has begun.
+        guard isRunning(task) else { return }
         guard let url = task.request.url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
         let path = parts.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         guard let kind = path.first else { throw URLError(.fileDoesNotExist) }
